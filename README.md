@@ -119,8 +119,6 @@ pnpm test                  # node:test; every frame cross-checked with node:zlib
 pnpm bench:encode          # synthetic + Silesia against fflate and node:zlib
 ```
 
-Maintainer notes: [`HANDOFF.md`](HANDOFF.md).
-
 ## License
 
 MIT. The DEFLATE core started from [fflate](https://github.com/101arrowz/fflate)
