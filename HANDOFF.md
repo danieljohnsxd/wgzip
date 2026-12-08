@@ -127,7 +127,7 @@ TOO_FAR rule (worse ratio here).
 Every wgzip encode in `pnpm bench:encode` / `bench:decode` is checked under
 **node + fflate** gunzip (full byte compare). CI: `tests/cross_gunzip_test.ts`.
 Huffman/match changes must stay RFC 1951/1952 — other decoders are the oracle.
-`.github/workflows/ci.yml` runs build, `pnpm check` and `pnpm test` on Node 24 and 26, a Node 22 smoke test of the built package, and zizmor.
+`.github/workflows/ci.yml` runs build, `pnpm check` and `pnpm test` on Node 24 and 26, a Node 22 smoke test of the built package, and wactions (`npx wactions@<version> --strict`, pinned exactly; bump it when wactions releases).
 Deno/Bun are checked locally with `scripts/smoke_runtime.ts`. `release.yml`
 publishes with npm provenance (trusted publishing) on a `v*` tag.
 

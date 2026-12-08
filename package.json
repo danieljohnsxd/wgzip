@@ -1,6 +1,6 @@
 {
 	"name": "wgzip",
-	"version": "0.1.0",
+	"version": "0.3.0",
 	"description": "Pure TypeScript GZIP codec: one tuned encoder and a strict, verifying decoder, streaming both ways, no native or WASM dependency. Node 22+, Deno, Bun, Workers, Convex, browsers.",
 	"keywords": [
 		"bun",
