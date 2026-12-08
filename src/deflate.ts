@@ -1,12 +1,13 @@
 /**
  * Raw DEFLATE compressor (no GZIP/ZLIB wrapper).
  *
- * Match-finder and block packing adapted from fflate (MIT).
- * Callers pass explicit (nice, chain, hashBits) — no numeric "level".
+ * Match-finder and block packing adapted from fflate (MIT), with zlib-style
+ * lazy matching added. Callers pass an explicit {@link DeflateConfig}; there
+ * is no numeric "level".
  */
 
-import { shft, slc, wbits, wbits16 } from "./bitio.js";
-import { clen, hTree, lc } from "./huffman.js";
+import { shft, slc, wbits, wbits16 } from "./bitio.ts";
+import { clen, hTree, lc } from "./huffman.ts";
 import {
 	clim,
 	fdeb,
@@ -18,7 +19,7 @@ import {
 	hMap,
 	revfd,
 	revfl,
-} from "./tables.js";
+} from "./tables.ts";
 
 /** Matcher / memory policy for one encode pass. */
 export type DeflateConfig = {
@@ -34,6 +35,17 @@ export type DeflateConfig = {
 	 * Typical 12–20; larger uses more memory and usually finds better matches.
 	 */
 	hashBits: number;
+	/**
+	 * Lazy matching (zlib's `max_lazy`): after finding a match at `i`, also
+	 * search at `i + 1` and keep the longer one, unless the first is already
+	 * this long. 0 = greedy.
+	 */
+	lazy: number;
+	/**
+	 * zlib's `good_length`: quarter the chain for the `i + 1` search when the
+	 * pending match is at least this long.
+	 */
+	good: number;
 };
 
 /** Hot-path read of a proven-in-range `Uint8Array` index. */
@@ -204,6 +216,8 @@ export type DeflateState = {
 	bs2: number;
 	nice: number;
 	chain: number;
+	lazy: number;
+	good: number;
 };
 
 /** Worst-case DEFLATE bytes for `n` uncompressed bytes plus a bit of slack. */
@@ -222,6 +236,8 @@ export function createDeflateState(cfg: DeflateConfig): DeflateState {
 		bs2: 2 * bs1,
 		nice: Math.min(258, Math.max(3, cfg.nice)),
 		chain: Math.max(1, cfg.chain),
+		lazy: Math.max(0, cfg.lazy),
+		good: Math.max(1, cfg.good),
 	};
 }
 
@@ -262,16 +278,16 @@ export function deflateRange(
 	st: DeflateState,
 ): number {
 	const s = end;
-	const { prev, head, msk, bs1, bs2, nice, chain } = st;
+	const { prev, head, msk, bs1, bs2, nice, chain, lazy, good } = st;
 	const hsh = (i: number): number =>
 		(dat[i]! ^ (dat[i + 1]! << bs1) ^ (dat[i + 2]! << bs2)) & msk;
 
+	const dv = new DataView(dat.buffer, dat.byteOffset, dat.byteLength);
 	// Split fires when (litCount > 7000 || li > 24576) && rem > 423, checked
-	// at each `wi <= i` iteration *before* the write. li can therefore reach
-	// 24577 without splitting. The next symbol-writing iteration splits
-	// unless rem <= 423; a 258-byte match can drop rem from 681 to 423 in
-	// one step, after which the main-loop remainder plus the 2-byte tail
-	// append at most 423 literals. Exact bound: 24576 + 1 + 423 = 25000.
+	// at each `wi <= i` iteration *before* the write, and never while a lazy
+	// match is pending (that defers it by one position, at most one symbol).
+	// li can therefore reach 24578 without splitting; after the last check
+	// rem <= 423 leaves at most 423 literals. Bound: 24578 + 423 < 25000.
 	// Typed-array OOB writes are silent, so keep a modest margin.
 	const syms = new Int32Array(25000 + 512);
 	const lf = new Uint16Array(288);
@@ -283,6 +299,25 @@ export function deflateRange(
 	let li = 0;
 	let wi = start;
 	let bs = start;
+	// Pending (lazy) match starting at i - 1: length pl, distance pd.
+	let pl = 0;
+	let pd = 0;
+
+	const lit = (b: number): void => {
+		syms[li++] = b;
+		lf[b] = lf[b]! + 1;
+	};
+	const mat = (l: number, d: number): void => {
+		const revL = revfl[l]!;
+		const revD = revfd[d]!;
+		syms[li++] = 268435456 | (revL << 18) | revD;
+		const lin = revL & 31;
+		const din = revD & 31;
+		eb += fleb[lin]! + fdeb[din]!;
+		lf[257 + lin] = lf[257 + lin]! + 1;
+		df[din] = df[din]! + 1;
+		++litCount;
+	};
 
 	for (; i + 2 < s; ++i) {
 		const hv = hsh(i);
@@ -293,7 +328,7 @@ export function deflateRange(
 
 		if (wi <= i) {
 			const rem = s - i;
-			if ((litCount > 7000 || li > 24576) && rem > 423) {
+			if (!pl && (litCount > 7000 || li > 24576) && rem > 423) {
 				pos = writeBlock(dat, out, 0, syms, lf, df, eb, li, bs, i - bs, pos);
 				li = 0;
 				litCount = 0;
@@ -305,33 +340,24 @@ export function deflateRange(
 
 			let l = 2;
 			let d = 0;
-			let ch = chain;
+			let ch = pl >= good ? (chain >> 2) + 1 : chain;
 			let im = imod;
 			let pim = pimod0;
 			let dif = (im - pim) & 32767;
 
-			if (rem > 2 && hv === hsh(i - dif)) {
+			if (rem > 2 && (!pl || pl < lazy) && hv === hsh(i - dif)) {
 				const maxn = Math.min(nice, rem) - 1;
-				// Never emits distance 32768 (legal; decoder ok; fflate; negligible ratio loss).
 				const maxd = Math.min(32767, i);
 				const ml = Math.min(258, rem);
 				while (dif <= maxd && --ch && im !== pim) {
-					// i+l may be == s when l === rem; undefined===undefined matches fflate.
 					if (dat[i + l] === dat[i + l - dif]) {
 						let nl = 0;
 						const ml4 = ml - 3;
 						for (; nl < ml4; nl += 4) {
-							const wa =
-								dat[i + nl]! |
-								(dat[i + nl + 1]! << 8) |
-								(dat[i + nl + 2]! << 16) |
-								(dat[i + nl + 3]! << 24);
-							const wb =
-								dat[i + nl - dif]! |
-								(dat[i + nl + 1 - dif]! << 8) |
-								(dat[i + nl + 2 - dif]! << 16) |
-								(dat[i + nl + 3 - dif]! << 24);
-							if (wa !== wb) break;
+							if (
+								dv.getUint32(i + nl, true) !== dv.getUint32(i + nl - dif, true)
+							)
+								break;
 						}
 						for (; nl < ml && dat[i + nl] === dat[i + nl - dif]; ++nl);
 						if (nl > l) {
@@ -358,30 +384,35 @@ export function deflateRange(
 				}
 			}
 
-			if (d) {
-				const revL = revfl[l]!;
-				const revD = revfd[d]!;
-				syms[li++] = 268435456 | (revL << 18) | revD;
-				const lin = revL & 31;
-				const din = revD & 31;
-				eb += fleb[lin]! + fdeb[din]!;
-				lf[257 + lin] = lf[257 + lin]! + 1;
-				df[din] = df[din]! + 1;
-				wi = i + l;
-				++litCount;
-			} else {
-				const b = dat[i]!;
-				syms[li++] = b;
-				lf[b] = lf[b]! + 1;
-			}
+			if (!lazy) {
+				if (d) {
+					mat(l, d);
+					wi = i + l;
+				} else lit(dat[i]!);
+			} else if (pl) {
+				if (d && l > pl) {
+					// Current match beats the pending one: pending start is a literal.
+					lit(dat[i - 1]!);
+					pl = l;
+					pd = d;
+				} else {
+					mat(pl, pd);
+					wi = i - 1 + pl;
+					pl = 0;
+				}
+			} else if (d) {
+				pl = l;
+				pd = d;
+			} else lit(dat[i]!);
 		}
 	}
 
-	for (i = Math.max(i, wi); i < s; ++i) {
-		const b = dat[i]!;
-		syms[li++] = b;
-		lf[b] = lf[b]! + 1;
+	if (pl) {
+		mat(pl, pd);
+		wi = i - 1 + pl;
+		pl = 0;
 	}
+	for (i = Math.max(i, wi); i < s; ++i) lit(dat[i]!);
 
 	// Empty range + final: li=0, bl=0 — writeBlock still emits EOB.
 	return writeBlock(dat, out, final, syms, lf, df, eb, li, bs, i - bs, pos);

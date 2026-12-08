@@ -1,22 +1,11 @@
 /**
  * wgzip — pure TypeScript GZIP codec (ES2022 ESM).
  *
- * One-shot, push, and `TransformStream` for each direction:
- * {@link compressFast} / {@link CompressFast} / {@link compressFastStream},
- * {@link compressStrong} / {@link CompressStrong} / {@link compressStrongStream},
- * {@link decompress} / {@link Decompress} / {@link decompressStream}.
+ * The root export is **decode-only**: {@link decompress}, {@link Decompress},
+ * {@link decompressStream}. The encoder lives on `wgzip/compress`
+ * (`compress`, `Compress`, `compressStream`), so importing the decoder never
+ * loads the matcher.
  */
-
-export {
-	CompressFast,
-	compressFast,
-	compressFastStream,
-} from "./compress/fast.js";
-export {
-	CompressStrong,
-	compressStrong,
-	compressStrongStream,
-} from "./compress/strong.js";
 
 export {
 	Decompress,
@@ -26,6 +15,6 @@ export {
 	type GzipDecodeOptions,
 	type GzipErrorCodeValue,
 	type GzipStreamHandler,
-} from "./decompress.js";
+} from "./decompress.ts";
 
-export { decompressStream } from "./stream.js";
+export { decompressStream } from "./stream.ts";

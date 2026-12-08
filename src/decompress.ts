@@ -6,22 +6,22 @@
  * capped at {@link GzipDecodeOptions.maxSize} (default 32 MiB).
  */
 
-import { slc } from "./bitio.js";
-import { crc32, type Crc32 } from "./crc32.js";
-import { GzipError, GzipErrorCode, gzipErr } from "./errors.js";
+import { slc } from "./bitio.ts";
+import { crc32, type Crc32 } from "./crc32.ts";
+import { GzipError, GzipErrorCode, gzipErr } from "./errors.ts";
 import {
 	GzipHeaderParser,
 	gzipCrc,
 	gzipHeaderLength,
 	gzipISize,
-} from "./gzip.js";
+} from "./gzip.ts";
 import {
 	inflateRaw,
 	INFLATE_PAD,
 	inflateTables,
 	type InflateState,
 	type InflateTables,
-} from "./inflate.js";
+} from "./inflate.ts";
 
 /** DEFLATE match window — streaming keeps this much history. */
 const WINDOW = 32768;
@@ -41,7 +41,7 @@ const DEFAULT_MAX_SIZE = 32 * 1024 * 1024;
  */
 const DEFLATE_MAX_RATIO = 1032;
 
-export { GzipError, GzipErrorCode, type GzipErrorCodeValue } from "./errors.js";
+export { GzipError, GzipErrorCode, type GzipErrorCodeValue } from "./errors.ts";
 
 /** Options for GZIP decompress (one-shot, push, and `TransformStream`). */
 export type GzipDecodeOptions = {
@@ -201,7 +201,7 @@ function inflateMember(
 
 /**
  * One-shot GZIP decompress (RFC 1952). Concatenated members are joined.
- * Streaming: {@link Decompress}, {@link import("./stream.js").decompressStream}.
+ * Streaming: {@link Decompress}, {@link import("./stream.ts").decompressStream}.
  *
  * Strict (matches node:zlib): reserved FLG bits and trailing garbage are
  * rejected; CRC32 and ISIZE are verified unless `checksum: false`. Output is
@@ -270,9 +270,9 @@ function decodeMembers(
 			raw = inflateRaw(body, stObj, buf);
 		} catch (err) {
 			// Output outgrew the ISIZE hint: fall through to the walker.
-			if (
-				!(err instanceof GzipError && err.code === GzipErrorCode.SizeMismatch)
-			) {
+			if (!(
+				err instanceof GzipError && err.code === GzipErrorCode.SizeMismatch
+			)) {
 				throw err;
 			}
 		}
@@ -327,7 +327,7 @@ function decodeMembers(
 /**
  * Push GZIP decompressor. Same rules as {@link decompress}.
  * Each slice handed to {@link ondata} is a fresh buffer.
- * See {@link import("./stream.js").decompressStream}.
+ * See {@link import("./stream.ts").decompressStream}.
  *
  * Strict (matches node:zlib): reserved FLG bits and trailing garbage are
  * rejected; concatenated members are joined; CRC32 and ISIZE are verified

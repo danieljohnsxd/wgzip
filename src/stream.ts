@@ -4,7 +4,7 @@
  * `TransformStream` is a host API, referenced lazily so importing the barrel
  * still works where it is absent. Never `class X extends TransformStream`.
  */
-import { Decompress, type GzipDecodeOptions } from "./decompress.js";
+import { Decompress, type GzipDecodeOptions } from "./decompress.ts";
 
 /**
  * `TransformStream` adapter for {@link Decompress}.

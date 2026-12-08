@@ -1,58 +1,45 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compressFast, CompressFast } from "../dist/compressFast.js";
-import { compressStrong, CompressStrong } from "../dist/compressStrong.js";
+import { Compress, compress, compressStream } from "../dist/compress.js";
 import { decompress } from "../dist/decompress.js";
-import {
-	compressFast as fastFromIndex,
-	compressFastStream,
-	compressStrongStream,
-	decompress as decFromIndex,
-} from "../dist/index.js";
+import * as root from "../dist/index.js";
 
-test("subpath compressFast matches index", () => {
+test("compress output decodes through every decode entry", () => {
 	const data = new TextEncoder().encode("subpath");
-	const a = compressFast(data);
-	const b = fastFromIndex(data);
-	// Deterministic encode: same input → same bytes
-	assert.deepEqual(a, b);
-	assert.deepEqual(decompress(a), data);
-	assert.deepEqual(decFromIndex(a), data);
-});
-
-test("subpath compressStrong works", () => {
-	const data = new TextEncoder().encode("strong-subpath");
-	const gz = compressStrong(data);
+	const gz = compress(data);
+	// Deterministic encode: same input → same bytes.
+	assert.deepEqual(compress(data), gz);
 	assert.deepEqual(decompress(gz), data);
+	assert.deepEqual(root.decompress(gz), data);
 });
 
-test("gzip magic and xfl for Fast/Strong", () => {
-	const data = new TextEncoder().encode("xfl");
-	const fast = compressFast(data);
-	const strong = compressStrong(data);
-	assert.equal(fast[8], 4, "Fast XFL=fastest");
-	assert.equal(strong[8], 2, "Strong XFL=max");
+test("gzip magic, CM=8 and XFL=0 (default compression)", () => {
+	const gz = compress(new TextEncoder().encode("xfl"));
+	assert.equal(gz[0], 0x1f);
+	assert.equal(gz[1], 0x8b);
+	assert.equal(gz[2], 8);
+	assert.equal(gz[8], 0, "XFL");
 });
 
-test("streaming compress exports live on the tier entries", () => {
-	assert.equal(typeof CompressFast, "function");
-	assert.equal(typeof CompressStrong, "function");
-	assert.equal(typeof compressFastStream, "function");
-	assert.equal(typeof compressStrongStream, "function");
+test("the root export is decode-only", () => {
+	assert.deepEqual(
+		new Set(Object.keys(root)),
+		new Set([
+			"Decompress",
+			"GzipError",
+			"GzipErrorCode",
+			"decompress",
+			"decompressStream",
+		]),
+	);
 });
 
-test("tier entries do not export WithConfig / _CONFIG internals", async () => {
-	const fast = await import("../dist/compressFast.js");
-	const strong = await import("../dist/compressStrong.js");
-	for (const [label, mod] of [
-		["compressFast", fast],
-		["compressStrong", strong],
-	] as const) {
-		for (const name of Object.keys(mod)) {
-			assert.ok(
-				!name.includes("WithConfig") && !name.includes("_CONFIG"),
-				`${label} exports ${name}`,
-			);
-		}
-	}
+test("wgzip/compress exports exactly compress, Compress and compressStream", async () => {
+	const mod = await import("../dist/compress.js");
+	assert.deepEqual(
+		new Set(Object.keys(mod)),
+		new Set(["Compress", "compress", "compressStream"]),
+	);
+	assert.equal(typeof Compress, "function");
+	assert.equal(typeof compressStream, "function");
 });

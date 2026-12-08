@@ -5,7 +5,7 @@
  * frequency-halving when depths exceed the DEFLATE cap.
  */
 
-import { emptyCodes } from "./tables.js";
+import { emptyCodes } from "./tables.ts";
 
 /**
  * Canonical Huffman depths for symbols with positive frequency.

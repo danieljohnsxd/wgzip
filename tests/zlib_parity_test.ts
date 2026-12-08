@@ -7,7 +7,6 @@
  * case remains.
  */
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { test } from "node:test";
 import {
 	constants,
@@ -16,13 +15,7 @@ import {
 	inflateRawSync,
 	crc32 as nodeCrc32,
 } from "node:zlib";
-import {
-	compressFast,
-	compressStrong,
-	Decompress,
-	decompress,
-	GzipError,
-} from "../dist/index.js";
+import { Decompress, decompress, GzipError } from "../dist/index.js";
 import {
 	Bits,
 	CL_ALL,
@@ -34,13 +27,9 @@ import {
 	plainSeq,
 	storedBlock,
 } from "./helpers/craft.ts";
+import { compress } from "../dist/compress.js";
 
-register(
-	new URL("./helpers/resolve_ts_js.mjs", import.meta.url),
-	import.meta.url,
-);
-
-const { inflateRaw } = await import("../src/inflate.ts");
+import { inflateRaw } from "../src/inflate.ts";
 
 type Verdict = { ok: true; out: Uint8Array; used: number } | { ok: false };
 
@@ -344,8 +333,8 @@ function corpus(): Array<Uint8Array> {
 		]) {
 			out.push(new Uint8Array(deflateRawSync(src, opts)));
 		}
-		out.push(compressFast(src).subarray(10, -8));
-		out.push(compressStrong(src).subarray(10, -8));
+		out.push(compress(src).subarray(10, -8));
+		out.push(compress(src).subarray(10, -8));
 	}
 	const w = new Bits();
 	dynBlock(
@@ -401,7 +390,7 @@ test("mutation sweep: wgzip and zlib agree on 4000 corrupted streams", () => {
 
 test("header mutation sweep: one-shot and push agree with gunzip", () => {
 	const plain = new TextEncoder().encode("header sweep payload");
-	const body = compressFast(plain).subarray(10);
+	const body = compress(plain).subarray(10);
 	const hdr = [31, 139, 8, 2 | 4 | 8 | 16, 0, 0, 0, 0, 0, 3, 3, 0, 1, 2, 3];
 	for (const c of "n.txt\0c\0") hdr.push(c.charCodeAt(0));
 	const crc = nodeCrc32(new Uint8Array(hdr)) & 0xffff;

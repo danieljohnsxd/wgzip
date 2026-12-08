@@ -1,32 +1,21 @@
 import { defineConfig } from "tsdown";
 
-/**
- * Library build (Rolldown/tsdown — the lib piece of the Vite+ stack).
- * ESM-only ES2022 emit for multi-runtime consumers (Node, Workers, Convex, …).
- */
+// ESM-only ES2022 library for any runtime with typed arrays. The root entry is
+// decode-only; the encoder lives on `wgzip/compress` so importing the decoder
+// never evaluates the matcher.
 export default defineConfig({
-	// Separate entries give physical isolation:
-	// - compressFast / compressStrong are product tiers (one-shot + push +
-	//   TransformStream; no level param)
-	// - decompress stays independent (one-shot + Decompress). decompressStream
-	//   is barrel-only so the host TransformStream is not loaded from this entry.
-	// - index re-exports for `import { … } from "wgzip"`
 	entry: {
 		index: "src/index.ts",
-		compressFast: "src/compress/fast.ts",
-		compressStrong: "src/compress/strong.ts",
+		compress: "src/compress.ts",
 		decompress: "src/decompress.ts",
+		decompressStream: "src/stream.ts",
 	},
-	format: ["esm"],
 	platform: "neutral",
 	target: "es2022",
-	outDir: "dist",
-	clean: true,
-	dts: true,
-	// No sourcemaps in the package: they doubled dist size and pointed at
-	// sources that are not published.
-	sourcemap: false,
 	minify: true,
-	treeshake: true,
-	unbundle: false,
+	dts: true,
+	// Keeps package.json `exports` in step with `entry`.
+	exports: true,
+	// Lint the packed tarball on every build.
+	publint: true,
 });

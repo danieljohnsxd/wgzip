@@ -10,8 +10,6 @@
  * same-run reference, so they hold across machines.
  */
 import { gunzipSync } from "node:zlib";
-import { compressFast } from "../dist/compressFast.js";
-import { compressStrong } from "../dist/compressStrong.js";
 import { decompress } from "../dist/decompress.js";
 import {
 	Bits,
@@ -21,6 +19,7 @@ import {
 	dynHeader,
 	gzipWrap,
 } from "../tests/helpers/craft.ts";
+import { compress } from "../dist/compress.js";
 
 type Check = { name: string; run: () => { ok: boolean; detail: string } };
 
@@ -64,23 +63,9 @@ function tinyDynamicBlocks(n: number): Uint8Array {
 
 const checks: Array<Check> = [
 	{
-		name: "Strong is not larger than Fast on repetitive text",
-		run: () => {
-			const data = new TextEncoder().encode(
-				"the quick brown fox jumps over the lazy dog\n".repeat(100),
-			);
-			const fast = compressFast(data).length;
-			const strong = compressStrong(data).length;
-			return {
-				ok: strong <= fast * 1.05,
-				detail: `strong ${strong} B, fast ${fast} B (limit 1.05x)`,
-			};
-		},
-	},
-	{
 		name: "multi-member decode is linear (40k vs 10k empty members)",
 		run: () => {
-			const empty = compressFast(new Uint8Array(0));
+			const empty = compress(new Uint8Array(0));
 			const a = concatN(empty, 10_000);
 			const b = concatN(empty, 40_000);
 			const ratio = best(() => decompress(b)) / best(() => decompress(a));

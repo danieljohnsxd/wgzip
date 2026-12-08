@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-	compressFast,
 	Decompress,
 	decompress,
 	decompressStream,
@@ -13,6 +12,7 @@ import {
 	GzipErrorCode,
 } from "../dist/index.js";
 import { spyAllocs } from "./helpers/alloc_spy.ts";
+import { compress } from "../dist/compress.js";
 
 function concat(parts: Array<Uint8Array>): Uint8Array {
 	let total = 0;
@@ -76,7 +76,7 @@ test("GzipErrorCode.OutputTooLarge is 17", () => {
 
 test("64 MiB zeros with maxSize 1 MiB throws on all three entry points, before expanding", async () => {
 	const zeros = new Uint8Array(64 << 20);
-	const gz = compressFast(zeros);
+	const gz = compress(zeros);
 	assert.ok(gz.length < 80_000, `compressed size ${gz.length}`);
 	const cap = 1 << 20;
 
@@ -93,8 +93,8 @@ test("64 MiB zeros with maxSize 1 MiB throws on all three entry points, before e
 });
 
 test("multi-member total counts toward maxSize", () => {
-	const a = compressFast(new Uint8Array(600_000));
-	const b = compressFast(new Uint8Array(600_000));
+	const a = compress(new Uint8Array(600_000));
+	const b = compress(new Uint8Array(600_000));
 	const joined = concat([a, b]);
 	assert.throws(
 		() => decompress(joined, { maxSize: 1_000_000 }),
@@ -105,7 +105,7 @@ test("multi-member total counts toward maxSize", () => {
 
 test("maxSize exactly equal to output succeeds", async () => {
 	const data = new Uint8Array(8000).fill(7);
-	const gz = compressFast(data);
+	const gz = compress(data);
 	assert.deepEqual(decompress(gz, { maxSize: data.length }), data);
 
 	const parts: Array<Uint8Array> = [];
@@ -124,7 +124,7 @@ test("maxSize exactly equal to output succeeds", async () => {
 // Quadratic multi-member walking was a DoS; the linearity ratio itself is a
 // perf check in `pnpm bench:check`.
 test("40k concatenated empty members decode in well under a second", () => {
-	const fortyK = concatN(compressFast(new Uint8Array(0)), 40_000);
+	const fortyK = concatN(compress(new Uint8Array(0)), 40_000);
 	const t40 = performance.now();
 	const out40 = decompress(fortyK);
 	const ms40 = performance.now() - t40;
@@ -134,7 +134,7 @@ test("40k concatenated empty members decode in well under a second", () => {
 
 test("honest ISIZE still allocates a tight buffer", () => {
 	const data = new Uint8Array(4096).fill(3);
-	const gz = compressFast(data);
+	const gz = compress(data);
 	const out = decompress(gz);
 	assert.deepEqual(out, data);
 	assert.ok(

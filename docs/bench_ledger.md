@@ -9,7 +9,7 @@ MB/s across machines or cold/hot process state without saying so.
 ```bash
 pnpm build
 pnpm bench:encode              # synthetic + Silesia; fflate L1/L6/L9 + node L1/L6/L9
-pnpm bench:decode              # Strong frames; wgzip / wgzip nv / node / fflate
+pnpm bench:decode              # wgzip frames; wgzip / wgzip nv / node / fflate
 pnpm bench:encode --silesia-only
 pnpm bench:encode --synthetic-only --limit 10
 ```
@@ -21,7 +21,7 @@ pnpm bench:encode --synthetic-only --limit 10
 | `--limit N`                           | First N payloads **per corpus**                                              |
 | `--cap BYTES`                         | Throughput prefix (default **4 MiB**). **Ratio always uses the whole file.** |
 
-**Encoders timed:** `wgzip Fast`, `wgzip Strong`, `fflate` L1/L6/L9, `node:zlib` gzip L1/L6/L9.
+**Encoders timed:** `wgzip`, `fflate` L1/L6/L9, `node:zlib` gzip L1/L6/L9.
 
 **Decoders timed:** `wgzip` (CRC on), `wgzip nv` (`checksum: false`), `node gunzip`, `fflate gunzip`.
 
@@ -41,6 +41,72 @@ Silesia provenance: Deorowicz, Silesian University of Technology —
 https://sun.aei.polsl.pl/~sdeor/index.php?page=silesia
 
 ---
+
+---
+
+## Snapshot — 2026-12-08 (one encoder: the sweet-spot sweep)
+
+The Fast/Strong tiers were replaced by one encoder. Ratios are exact (Σraw/Σout,
+whole files). Speeds are median MB/s of **process CPU time** on the capped
+prefixes, measured interleaved in separate processes, because a background
+Photos indexing job made wall-clock numbers swing by 25% during the session.
+Compare speeds within a table, not across tables.
+
+**Greedy grid (fflate's matcher), nice × chain** — ratio plateaus past chain 128:
+
+| config                            |       synthetic |         Silesia |
+| --------------------------------- | --------------: | --------------: |
+| nice 8, chain 4 (old Fast)        |          4.0502 |          2.1920 |
+| nice 16, chain 32                 |          4.7055 |          2.3355 |
+| nice 32, chain 32                 |          4.8193 |          2.3455 |
+| nice 64, chain 128                |          4.8918 |          2.3650 |
+| nice 258, chain 1024 (old Strong) |          4.9103 |          2.3670 |
+| zlib -6 / -9                      | 4.9165 / 4.9895 | 2.3599 / 2.3648 |
+| fflate L6 / L9                    | 4.8924 / 4.9103 | 2.3658 / 2.3670 |
+
+**Lazy matching (zlib `max_lazy` / `good_length`)** — the ratio lever:
+
+| config                                  |  synthetic |    Silesia |
+| --------------------------------------- | ---------: | ---------: |
+| nice 32, chain 64, lazy 16, good 8      |     4.8912 |     2.3940 |
+| nice 64, chain 64, lazy 16, good 8      |     4.9048 |     2.3968 |
+| **nice 64, chain 128, lazy 16, good 8** | **4.9295** | **2.4044** |
+| nice 64, chain 128, lazy 32, good 8     |     4.9512 |     2.4060 |
+| nice 258, chain 256, lazy 32, good 8    |     4.9635 |     2.4099 |
+
+**Speed, CPU time, one interleaved run** (MB/s, ×old Strong):
+
+| config                 |   synthetic |     Silesia |
+| ---------------------- | ----------: | ----------: |
+| old Strong             | 44.9 (1.00) | 44.8 (1.00) |
+| old Fast               | 59.9 (1.33) | 53.3 (1.19) |
+| lazy n64 c128 (chosen) | 50.1 (1.12) | 41.8 (0.93) |
+| lazy n258 c256 lazy 32 | 46.7 (1.04) | 38.7 (0.86) |
+
+Chosen: **nice 64, chain 128, lazy 16, good 8, hashBits 18**. Smaller than
+zlib -6 on both corpora and than zlib -9 on Silesia; old-Strong speed. `lazy
+32` adds 0.4% on synthetic for 3–6% speed; not taken. `good 4` was slower
+(0.90×) at equal ratio.
+
+Also measured, then kept or rejected:
+
+- **Kept:** `DataView.getUint32` match extension — +4% synthetic, ±0 Silesia,
+  identical output.
+- **Rejected:** starting the lazy search at the pending length (zlib's
+  `prev_length`): 0.84× on Silesia, because fewer improvements mean fewer of
+  fflate's rarest-pair chain skips.
+- **Rejected:** dropping the rarest-pair skip: slower and worse on both corpora.
+- **Rejected:** multiplicative 3-byte hash, hashBits 15–20: within ±3% speed,
+  ±0.1% ratio.
+- **Rejected:** 4-byte hash chains: −5% ratio on synthetic, −3% on Silesia, and
+  slower on synthetic.
+- **Rejected:** zlib's TOO_FAR (drop length-3 matches beyond 4 KiB): worse ratio
+  with these Huffman blocks.
+- **Rejected:** 2× block size: +0.08% ratio; past 49K symbols the Uint16
+  frequency counts and the output bound break.
+
+Profile of the chosen config: `deflateRange` 86% (36% of it walking hash
+chains), `writeBlock` 5%, CRC32 3%.
 
 ---
 

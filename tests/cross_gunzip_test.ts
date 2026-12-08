@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { gunzipSync as nodeGunzipSync } from "node:zlib";
 import { test } from "node:test";
 import { gunzipSync as fflateGunzip } from "fflate";
-import { compressFast, compressStrong } from "../dist/index.js";
 import { benchPayloads } from "./helpers/corpus.ts";
 import { silesiaPayloads } from "../scripts/helpers/silesia.ts";
+import { compress } from "../dist/compress.js";
 
 function assertRoundForeign(
 	label: string,
@@ -44,20 +44,18 @@ const SYNTH_FOCUS = new Set([
 	"million-zeros",
 ]);
 
-test("foreign gunzip: focused synthetic (Fast + Strong)", () => {
+test("foreign gunzip: focused synthetic", () => {
 	const payloads = benchPayloads().filter((p) => SYNTH_FOCUS.has(p.name));
 	assert.ok(payloads.length >= 10, "expected focused synthetic set");
 	for (const { name, data } of payloads) {
-		assertRoundForeign(`Fast/${name}`, compressFast(data), data);
-		assertRoundForeign(`Strong/${name}`, compressStrong(data), data);
+		assertRoundForeign(name, compress(data), data);
 	}
 });
 
-test("foreign gunzip: silesia 1 MiB prefixes (Fast + Strong)", () => {
+test("foreign gunzip: silesia 1 MiB prefixes", () => {
 	const CAP = 1 << 20;
 	for (const { name, data } of silesiaPayloads()) {
 		const slice = data.length > CAP ? data.subarray(0, CAP) : data;
-		assertRoundForeign(`Fast/${name}`, compressFast(slice), slice);
-		assertRoundForeign(`Strong/${name}`, compressStrong(slice), slice);
+		assertRoundForeign(name, compress(slice), slice);
 	}
 });

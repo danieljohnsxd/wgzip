@@ -1,7 +1,7 @@
 /**
  * Encode bench: ratio (whole file) + throughput (capped prefix).
  *
- * Encoders: wgzip Fast/Strong, fflate L1/L6/L9, node gzip L1/L6/L9.
+ * Encoders: wgzip, fflate L1/L6/L9, node gzip L1/L6/L9.
  * Every wgzip frame is verified with node + fflate gunzip (universal interop).
  *
  * ```
@@ -15,10 +15,9 @@
  */
 import { gzipSync as nodeGzipSync } from "node:zlib";
 import { gzipSync as fflateGzip } from "fflate";
-import { compressFast } from "../dist/compressFast.js";
-import { compressStrong } from "../dist/compressStrong.js";
 import { selectCorpora } from "./helpers/corpora.ts";
 import { assertUniversalGunzip } from "./helpers/verify_gunzip.ts";
+import { compress } from "../dist/compress.js";
 
 const { cap: CAP, corpora } = selectCorpora();
 
@@ -29,8 +28,7 @@ type Encoder = {
 };
 
 const ENCODERS: Array<Encoder> = [
-	{ label: "wgzip Fast", ours: true, encode: (d) => compressFast(d) },
-	{ label: "wgzip Strong", ours: true, encode: (d) => compressStrong(d) },
+	{ label: "wgzip", ours: true, encode: (d) => compress(d) },
 	{
 		label: "fflate L1",
 		ours: false,

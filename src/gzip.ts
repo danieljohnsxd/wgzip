@@ -2,10 +2,10 @@
  * GZIP member framing (RFC 1952) around raw DEFLATE.
  */
 
-import { wbytes } from "./bitio.js";
-import { crc32, type Crc32 } from "./crc32.js";
-import { deflateRaw, type DeflateConfig } from "./deflate.js";
-import { GzipErrorCode, gzipErr } from "./errors.js";
+import { wbytes } from "./bitio.ts";
+import { crc32, type Crc32 } from "./crc32.ts";
+import { deflateRaw, type DeflateConfig } from "./deflate.ts";
+import { GzipErrorCode, gzipErr } from "./errors.ts";
 
 export type { DeflateConfig };
 

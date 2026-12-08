@@ -1,21 +1,10 @@
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
 import { crc32 as nodeCrc32 } from "node:zlib";
-import {
-	compressFast,
-	decompress,
-	GzipError,
-	GzipErrorCode,
-} from "../dist/index.js";
+import { decompress, GzipError, GzipErrorCode } from "../dist/index.js";
+import { compress } from "../dist/compress.js";
 
-register(
-	new URL("./helpers/resolve_ts_js.mjs", import.meta.url),
-	pathToFileURL("./"),
-);
-
-const { crc32Of } = await import("../src/crc32.ts");
+import { crc32Of } from "../src/crc32.ts";
 
 function utf8(s: string): Uint8Array {
 	return new TextEncoder().encode(s);
@@ -37,7 +26,7 @@ test("CRC-32 ISO 3309 check vectors", () => {
 
 test("flip only CRC trailer → ChecksumMismatch", () => {
 	const data = utf8("crc-payload");
-	const gz = compressFast(data);
+	const gz = compress(data);
 	const corrupt = gz.slice();
 	// CRC is bytes [len-8, len-4).
 	const i = corrupt.length - 8;
@@ -51,7 +40,7 @@ test("flip only CRC trailer → ChecksumMismatch", () => {
 
 test("flip only ISIZE → SizeMismatch", () => {
 	const data = utf8("isize-payload");
-	const gz = compressFast(data);
+	const gz = compress(data);
 	const corrupt = gz.slice();
 	// ISIZE is the last 4 bytes.
 	const i = corrupt.length - 4;
@@ -65,7 +54,7 @@ test("flip only ISIZE → SizeMismatch", () => {
 
 test("checksum:false + bad CRC still returns payload (if deflate valid)", () => {
 	const data = utf8("skip-crc-still-payload");
-	const gz = compressFast(data);
+	const gz = compress(data);
 	const corrupt = gz.slice();
 	const i = corrupt.length - 8;
 	corrupt[i] = (corrupt[i] ?? 0) ^ 0xff;
@@ -75,7 +64,7 @@ test("checksum:false + bad CRC still returns payload (if deflate valid)", () => 
 
 test("checksum:false + bad ISIZE still returns payload", () => {
 	const data = utf8("skip-isize-still-payload");
-	const gz = compressFast(data);
+	const gz = compress(data);
 	const corrupt = gz.slice();
 	const i = corrupt.length - 1;
 	corrupt[i] = (corrupt[i] ?? 0) ^ 0xff;
@@ -85,7 +74,7 @@ test("checksum:false + bad ISIZE still returns payload", () => {
 
 test("checksum:false + forged 64 MiB ISIZE does not pin a huge buffer", () => {
 	const data = utf8("12345");
-	const gz = compressFast(data);
+	const gz = compress(data);
 	const forged = gz.slice();
 	const isize = 64 << 20;
 	forged[forged.length - 4] = isize & 255;

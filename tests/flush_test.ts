@@ -14,12 +14,7 @@ import {
 	inflateRawSync,
 } from "node:zlib";
 import { gunzipSync as fflateGunzip } from "fflate";
-import {
-	CompressFast,
-	CompressStrong,
-	compressFast,
-	compressStrong,
-} from "../dist/index.js";
+import { Compress, compress } from "../dist/compress.js";
 
 const GZIP_HEADER = 10;
 
@@ -100,10 +95,7 @@ function assertFullGzip(
 	assert.deepEqual(fflateGunzip(frame), src, `${label} fflate`);
 }
 
-const tiers = [
-	["Fast", CompressFast, compressFast],
-	["Strong", CompressStrong, compressStrong],
-] as const;
+const tiers = [["compress", Compress, compress]] as const;
 
 describe("flush()", () => {
 	for (const [name, Ctor, oneshot] of tiers) {
@@ -177,7 +169,7 @@ describe("flush()", () => {
 			return seed / 2 ** 32;
 		};
 		const k = 5;
-		const { enc, emitted } = collect((ondata) => new CompressFast(ondata));
+		const { enc, emitted } = collect((ondata) => new Compress(ondata));
 		let i = 0;
 		let pushes = 0;
 		while (i < src.length) {
@@ -189,21 +181,6 @@ describe("flush()", () => {
 			pushes++;
 			if (!last && pushes % k === 0) enc.flush();
 		}
-		assertFullGzip(emitted(), src, "sweep Fast");
-
-		const strong = collect((ondata) => new CompressStrong(ondata));
-		i = 0;
-		pushes = 0;
-		seed = 0x9e3779b9;
-		while (i < src.length) {
-			const n = 1 + Math.floor(rnd() * 12_000);
-			const end = Math.min(i + n, src.length);
-			const last = end === src.length;
-			strong.enc.push(src.subarray(i, end), last);
-			i = end;
-			pushes++;
-			if (!last && pushes % k === 0) strong.enc.flush();
-		}
-		assertFullGzip(strong.emitted(), src, "sweep Strong");
+		assertFullGzip(emitted(), src, "sweep");
 	});
 });

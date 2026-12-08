@@ -2,13 +2,8 @@ import assert from "node:assert/strict";
 import { crc32 as nodeCrc32, gunzipSync, gzipSync } from "node:zlib";
 import { test } from "node:test";
 import { gzipSync as fflateGzip, gunzipSync as fflateGunzip } from "fflate";
-import {
-	compressFast,
-	compressStrong,
-	decompress,
-	GzipError,
-	GzipErrorCode,
-} from "../dist/index.js";
+import { decompress, GzipError, GzipErrorCode } from "../dist/index.js";
+import { compress } from "../dist/compress.js";
 
 function utf8(s: string): Uint8Array {
 	return new TextEncoder().encode(s);
@@ -43,28 +38,28 @@ const samples: Array<{ name: string; data: Uint8Array }> = [
 ];
 
 for (const { name, data } of samples) {
-	test(`compressFast round-trip: ${name}`, () => {
-		const gz = compressFast(data);
+	test(`compress round-trip: ${name}`, () => {
+		const gz = compress(data);
 		assert.equal(gz[0], 31);
 		assert.equal(gz[1], 139);
 		const out = decompress(gz);
 		assert.deepEqual(out, data);
 	});
 
-	test(`compressStrong round-trip: ${name}`, () => {
-		const gz = compressStrong(data);
+	test(`compress round-trip: ${name}`, () => {
+		const gz = compress(data);
 		const out = decompress(gz);
 		assert.deepEqual(out, data);
 	});
 
-	test(`node gunzip accepts compressFast: ${name}`, () => {
-		const gz = compressFast(data);
+	test(`node gunzip accepts compress: ${name}`, () => {
+		const gz = compress(data);
 		const out = gunzipSync(gz);
 		assert.deepEqual(new Uint8Array(out), data);
 	});
 
-	test(`node gunzip accepts compressStrong: ${name}`, () => {
-		const gz = compressStrong(data);
+	test(`node gunzip accepts compress: ${name}`, () => {
+		const gz = compress(data);
 		const out = gunzipSync(gz);
 		assert.deepEqual(new Uint8Array(out), data);
 	});
@@ -81,23 +76,23 @@ for (const { name, data } of samples) {
 		assert.deepEqual(out, data);
 	});
 
-	test(`fflate gunzip accepts our Strong: ${name}`, () => {
-		const gz = compressStrong(data);
+	test(`fflate gunzip accepts our output: ${name}`, () => {
+		const gz = compress(data);
 		const out = fflateGunzip(gz);
 		assert.deepEqual(out, data);
 	});
 }
 
 test("multi-member gzip", () => {
-	const a = compressFast(utf8("aaa"));
-	const b = compressStrong(utf8("bbb"));
+	const a = compress(utf8("aaa"));
+	const b = compress(utf8("bbb"));
 	const joined = concat(a, b);
 	const out = decompress(joined);
 	assert.equal(new TextDecoder().decode(out), "aaabbb");
 });
 
 test("checksum detects corruption", () => {
-	const gz = compressFast(utf8("payload"));
+	const gz = compress(utf8("payload"));
 	const corrupt = gz.slice();
 	// Flip a byte in the deflate body (past 10-byte header).
 	corrupt[12] = (corrupt[12] ?? 0) ^ 0xff;
@@ -116,7 +111,7 @@ test("checksum detects corruption", () => {
 test("checksum: false skips CRC", () => {
 	// Valid stream still works with checksum disabled.
 	const data = utf8("skip check");
-	const gz = compressFast(data);
+	const gz = compress(data);
 	const out = decompress(gz, { checksum: false });
 	assert.deepEqual(out, data);
 });
@@ -131,7 +126,7 @@ test("invalid header", () => {
 
 test("preallocated out buffer", () => {
 	const data = utf8("outbuf");
-	const gz = compressStrong(data);
+	const gz = compress(data);
 	const buf = new Uint8Array(data.length);
 	const out = decompress(gz, { out: buf });
 	assert.equal(out, buf);
@@ -140,7 +135,7 @@ test("preallocated out buffer", () => {
 
 test("FNAME / FEXTRA / FHCRC headers decode; bad FHCRC rejected like node", () => {
 	const data = utf8("optional-header-fields");
-	const gz = compressFast(data);
+	const gz = compress(data);
 	const name = utf8("a.txt\0");
 	const extra = new Uint8Array([2, 0, 0xaa, 0xbb]);
 	const flg = 2 | 4 | 8;

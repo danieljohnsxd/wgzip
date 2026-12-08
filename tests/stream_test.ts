@@ -9,18 +9,13 @@ import { describe, test } from "node:test";
 import { gzipSync as nodeGzip, gunzipSync as nodeGunzip } from "node:zlib";
 import { gzipSync as fflateGzip, gunzipSync as fflateGunzip } from "fflate";
 import {
-	CompressFast,
-	CompressStrong,
-	compressFast,
-	compressFastStream,
-	compressStrong,
-	compressStrongStream,
 	Decompress,
 	decompress,
 	decompressStream,
 	GzipError,
 	GzipErrorCode,
 } from "../dist/index.js";
+import { Compress, compress, compressStream } from "../dist/compress.js";
 
 const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
 
@@ -82,7 +77,7 @@ function runPush(frame: Uint8Array, chunk: number): Uint8Array {
 describe("decompressStream", () => {
 	test("matches one-shot decompress across chunk sizes", async () => {
 		const src = payload(80_000);
-		const frame = compressStrong(src);
+		const frame = compress(src);
 		for (const chunk of [1, 7, 64, 1024, 65_536, frame.length * 2]) {
 			// oxlint-disable-next-line eslint/no-await-in-loop -- chunk sizes run in sequence
 			assert.deepEqual(await runStream(frame, chunk), src, `chunk=${chunk}`);
@@ -91,7 +86,7 @@ describe("decompressStream", () => {
 
 	test("push API matches one-shot across chunk sizes", () => {
 		const src = payload(40_000);
-		const frame = compressFast(src);
+		const frame = compress(src);
 		for (const chunk of [1, 13, 4096]) {
 			assert.deepEqual(runPush(frame, chunk), src, `chunk=${chunk}`);
 		}
@@ -100,8 +95,8 @@ describe("decompressStream", () => {
 	test("multi-member input concatenates", async () => {
 		const a = bytes("aaa".repeat(200));
 		const b = bytes("bbb".repeat(300));
-		const fa = compressFast(a);
-		const fb = compressStrong(b);
+		const fa = compress(a);
+		const fb = compress(b);
 		const joined = new Uint8Array(fa.length + fb.length);
 		joined.set(fa);
 		joined.set(fb, fa.length);
@@ -113,12 +108,12 @@ describe("decompressStream", () => {
 	});
 
 	test("empty member yields empty output", async () => {
-		const frame = compressStrong(new Uint8Array(0));
+		const frame = compress(new Uint8Array(0));
 		assert.deepEqual(await runStream(frame, 8), new Uint8Array(0));
 	});
 
 	test("truncated input rejects the stream", async () => {
-		const frame = compressStrong(payload(20_000));
+		const frame = compress(payload(20_000));
 		await assert.rejects(
 			() => runStream(frame.subarray(0, frame.length - 20), 64),
 			(err: unknown) => err instanceof GzipError,
@@ -127,7 +122,7 @@ describe("decompressStream", () => {
 
 	test("bad CRC rejects by default; checksum:false still returns", async () => {
 		const src = bytes("stream-crc");
-		const gz = compressFast(src);
+		const gz = compress(src);
 		const bad = gz.slice();
 		bad[bad.length - 8] = (bad[bad.length - 8] ?? 0) ^ 0xff;
 		await assert.rejects(
@@ -140,14 +135,14 @@ describe("decompressStream", () => {
 
 	test("output slices are owned, not views into decoder state", async () => {
 		const src = payload(120_000);
-		const out = await runStream(compressStrong(src), 2048);
+		const out = await runStream(compress(src), 2048);
 		assert.deepEqual(out, src);
-		assert.deepEqual(decompress(compressStrong(src)), src);
+		assert.deepEqual(decompress(compress(src)), src);
 	});
 
 	test("trailing padding after a member is rejected", async () => {
 		const src = bytes("pad-after-gzip");
-		const gz = compressFast(src);
+		const gz = compress(src);
 		const padded = new Uint8Array(gz.length + 4);
 		padded.set(gz);
 		assert.throws(
@@ -169,7 +164,7 @@ describe("decompressStream", () => {
 
 	test("lone trailing 0x1f after a member is rejected", async () => {
 		const src = bytes("lone-1f");
-		const gz = compressFast(src);
+		const gz = compress(src);
 		const junk = new Uint8Array(gz.length + 1);
 		junk.set(gz);
 		junk[gz.length] = 0x1f;
@@ -180,7 +175,7 @@ describe("decompressStream", () => {
 
 	test("trailing 0x1f-prefixed junk after a member is rejected", async () => {
 		const src = bytes("onef-junk");
-		const gz = compressFast(src);
+		const gz = compress(src);
 		const junk = new Uint8Array(gz.length + 3);
 		junk.set(gz);
 		junk[gz.length] = 0x1f;
@@ -205,7 +200,7 @@ describe("decompressStream", () => {
 
 	test("leftover input is copied off a reusable scratch buffer", () => {
 		const src = payload(8_000);
-		const frame = compressFast(src);
+		const frame = compress(src);
 		const scratch = new Uint8Array(7);
 		const parts: Array<Uint8Array> = [];
 		const dec = new Decompress((data: Uint8Array, final?: boolean) => {
@@ -223,7 +218,7 @@ describe("decompressStream", () => {
 
 	test("push checksum:false skips a bad CRC", () => {
 		const src = bytes("push-crc");
-		const gz = compressFast(src);
+		const gz = compress(src);
 		const bad = gz.slice();
 		bad[bad.length - 8] = (bad[bad.length - 8] ?? 0) ^ 0xff;
 		const dec = new Decompress(undefined, { checksum: false });
@@ -237,7 +232,7 @@ describe("decompressStream", () => {
 
 	test("bad ISIZE rejects; checksum:false still returns", async () => {
 		const src = bytes("isize-stream");
-		const gz = compressFast(src);
+		const gz = compress(src);
 		const bad = gz.slice();
 		bad[bad.length - 1] = (bad[bad.length - 1] ?? 0) ^ 0xff;
 		await assert.rejects(
@@ -255,7 +250,7 @@ describe("decompressStream", () => {
 	});
 
 	test("truncated push throws GzipError", () => {
-		const frame = compressStrong(payload(8_000));
+		const frame = compress(payload(8_000));
 		const dec = new Decompress();
 		assert.throws(
 			() => dec.push(frame.subarray(0, frame.length - 12), true),
@@ -265,7 +260,7 @@ describe("decompressStream", () => {
 
 	test("push after final throws", () => {
 		const dec = new Decompress();
-		dec.push(compressFast(bytes("done")), true);
+		dec.push(compress(bytes("done")), true);
 		assert.throws(
 			() => dec.push(bytes("more")),
 			(err: unknown) =>
@@ -283,14 +278,14 @@ describe("decompressStream", () => {
 				finalLen = data.length;
 			}
 		});
-		dec.push(compressFast(bytes("fin")), true);
+		dec.push(compress(bytes("fin")), true);
 		assert.equal(finals, 1);
 		assert.equal(finalLen, 0);
 	});
 
 	test("emitted slices survive later window writes", () => {
 		const src = payload(80_000);
-		const frame = compressStrong(src);
+		const frame = compress(src);
 		const parts: Array<Uint8Array> = [];
 		const dec = new Decompress((data, final) => {
 			if (!final && data.length) parts.push(data);
@@ -318,7 +313,7 @@ describe("decompressStream", () => {
 
 	test("FNAME extra header is skipped", async () => {
 		const src = bytes("named-member");
-		const gz = compressFast(src);
+		const gz = compress(src);
 		const name = bytes("note.txt\0");
 		const withName = new Uint8Array(gz.length + name.length);
 		withName.set(gz.subarray(0, 10));
@@ -331,7 +326,7 @@ describe("decompressStream", () => {
 	});
 
 	test("corrupt input rejects as GzipError", async () => {
-		const frame = compressStrong(payload(16_000));
+		const frame = compress(payload(16_000));
 		let seed = 24_601;
 		const rnd = (): number =>
 			(seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
@@ -416,11 +411,8 @@ function assertGzipMember(
 	assert.deepEqual(fflateGunzip(frame), src, `${label} fflate`);
 }
 
-describe("compressFast / compressStrong streams", () => {
-	const tiers = [
-		["Fast", CompressFast, compressFastStream, 4],
-		["Strong", CompressStrong, compressStrongStream, 2],
-	] as const;
+describe("compress / compress streams", () => {
+	const tiers = [["compress", Compress, compressStream, 0]] as const;
 
 	for (const [name, Ctor, factory, xfl] of tiers) {
 		test(`${name} push matches decode across chunk sizes`, () => {
@@ -480,8 +472,8 @@ describe("compressFast / compressStrong streams", () => {
 			src[i] = (Math.imul(i + 17, 1103515245) >>> 24) & 0xff;
 		}
 		src.set(src.subarray(STREAM_BLOCK - 32, STREAM_BLOCK), STREAM_BLOCK);
-		const streamed = collectPush(CompressFast, src, STREAM_BLOCK);
-		const oneshot = compressFast(src);
+		const streamed = collectPush(Compress, src, STREAM_BLOCK);
+		const oneshot = compress(src);
 		assertGzipMember(streamed, src, "seam");
 		assert.ok(
 			streamed.length <= oneshot.length + 32,
@@ -491,24 +483,24 @@ describe("compressFast / compressStrong streams", () => {
 
 	test("a single large push past the window round-trips", () => {
 		const src = payload(STREAM_BLOCK + 80_000);
-		const frame = collectPush(CompressFast, src, src.length);
-		assertGzipMember(frame, src, "Fast single large push");
+		const frame = collectPush(Compress, src, src.length);
+		assertGzipMember(frame, src, "single large push");
 	});
 
-	test("a match on a 32 KiB seam is taken by Strong too", () => {
+	test("a match on a 32 KiB seam is taken", () => {
 		const src = new Uint8Array(STREAM_BLOCK + 64);
 		for (let i = 0; i < src.length; i++) {
 			src[i] = (Math.imul(i + 17, 1103515245) >>> 24) & 0xff;
 		}
 		src.set(src.subarray(STREAM_BLOCK - 32, STREAM_BLOCK), STREAM_BLOCK);
-		const streamed = collectPush(CompressStrong, src, STREAM_BLOCK);
-		assertGzipMember(streamed, src, "strong seam");
+		const streamed = collectPush(Compress, src, STREAM_BLOCK);
+		assertGzipMember(streamed, src, "seam");
 	});
 
 	test("ondata can be assigned after construct", () => {
 		const src = bytes("late-handler");
 		const parts: Array<Uint8Array> = [];
-		const enc = new CompressFast();
+		const enc = new Compress();
 		enc.ondata = (data) => {
 			if (data.length > 0) parts.push(data.slice());
 		};
@@ -517,11 +509,7 @@ describe("compressFast / compressStrong streams", () => {
 	});
 
 	test("empty TransformStream readable is a valid member", async () => {
-		const frame = await runCompressStream(
-			compressFastStream,
-			new Uint8Array(0),
-			8,
-		);
+		const frame = await runCompressStream(compressStream, new Uint8Array(0), 8);
 		assertGzipMember(frame, new Uint8Array(0), "ts empty");
 	});
 });
@@ -529,17 +517,15 @@ describe("compressFast / compressStrong streams", () => {
 describe("compress then decompress pipelines", () => {
 	test("one-shot encode still round-trips through streaming decode", async () => {
 		const src = payload(25_000);
-		const fast = compressFast(src);
-		const strong = compressStrong(src);
-		assert.deepEqual(await runStream(fast, 1), src);
-		assert.deepEqual(runPush(strong, 7), src);
-		assert.deepEqual(decompress(fast), src);
-		assert.deepEqual(decompress(strong), src);
+		const gz = compress(src);
+		assert.deepEqual(await runStream(gz, 1), src);
+		assert.deepEqual(runPush(gz, 7), src);
+		assert.deepEqual(decompress(gz), src);
 	});
 
 	test("streaming encode still round-trips through one-shot decode", () => {
 		const src = payload(40_000);
-		const streamed = collectPush(CompressFast, src, 1024);
+		const streamed = collectPush(Compress, src, 1024);
 		assert.deepEqual(decompress(streamed), src);
 		assert.deepEqual(new Uint8Array(nodeGunzip(streamed)), src);
 	});
@@ -556,16 +542,15 @@ describe("compress then decompress pipelines", () => {
 		});
 		const parts: Array<Uint8Array> = [];
 		for await (const part of input
-			.pipeThrough(compressStrongStream())
+			.pipeThrough(compressStream())
 			.pipeThrough(decompressStream())) {
 			parts.push(part);
 		}
 		assert.deepEqual(concat(parts), src);
 	});
 
-	test("one-shot Fast/Strong stay deterministic", () => {
+	test("one-shot encode is deterministic", () => {
 		const src = payload(8_000);
-		assert.deepEqual(compressFast(src), compressFast(src));
-		assert.deepEqual(compressStrong(src), compressStrong(src));
+		assert.deepEqual(compress(src), compress(src));
 	});
 });

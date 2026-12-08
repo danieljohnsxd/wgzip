@@ -5,17 +5,11 @@
  * hook maps the library's `.js` import paths to sibling `.ts` files.
  */
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
-import { compressStrong, decompress } from "../dist/index.js";
+import { decompress } from "../dist/index.js";
+import { compress } from "../dist/compress.js";
 
-register(
-	new URL("./helpers/resolve_ts_js.mjs", import.meta.url),
-	pathToFileURL("./"),
-);
-
-const { hTree } = await import("../src/huffman.ts");
+import { hTree } from "../src/huffman.ts";
 
 /** xorshift32 so histograms are deterministic across runs. */
 function makeRandom(seed: number): () => number {
@@ -133,7 +127,7 @@ test("round-trip still works after huffman rewrite", () => {
 		Uint8Array.from({ length: 1024 }, (_, i) => (i * 13 + 7) & 255),
 	];
 	for (const data of payloads) {
-		const gz = compressStrong(data);
+		const gz = compress(data);
 		assert.deepEqual(decompress(gz), data);
 	}
 });

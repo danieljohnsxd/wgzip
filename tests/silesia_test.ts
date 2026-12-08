@@ -8,11 +8,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { test } from "node:test";
-import { compressStrong, decompress } from "../dist/index.js";
+import { decompress } from "../dist/index.js";
 import {
 	SILESIA_SUBSET,
 	type SilesiaEntry,
 } from "../scripts/helpers/silesia.ts";
+import { compress } from "../dist/compress.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SILESIA_DIR = join(ROOT, "bench-data", "silesia");
@@ -40,18 +41,14 @@ for (const entry of SILESIA_SUBSET) {
 	const full = loadIfPresent(entry);
 	const reason = full === undefined ? "silesia payload missing" : false;
 
-	test(
-		`silesia ${entry.name}: compressStrong + decompress`,
-		{ skip: reason },
-		() => {
-			// full is defined when the test is not skipped
-			if (full === undefined) return;
-			const data = capped(full);
-			const gz = compressStrong(data);
-			const out = decompress(gz);
-			assert.deepEqual(out, data);
-		},
-	);
+	test(`silesia ${entry.name}: compress + decompress`, { skip: reason }, () => {
+		// full is defined when the test is not skipped
+		if (full === undefined) return;
+		const data = capped(full);
+		const gz = compress(data);
+		const out = decompress(gz);
+		assert.deepEqual(out, data);
+	});
 
 	test(
 		`silesia ${entry.name}: decompress(node gzipSync)`,
@@ -62,8 +59,8 @@ for (const entry of SILESIA_SUBSET) {
 			const gz = new Uint8Array(gzipSync(data));
 			const out = decompress(gz);
 			assert.deepEqual(out, data);
-			// Also: node can gunzip our Strong frame of the same slice.
-			const ours = compressStrong(data);
+			// Also: node can gunzip our frame of the same slice.
+			const ours = compress(data);
 			assert.deepEqual(new Uint8Array(gunzipSync(ours)), data);
 		},
 	);

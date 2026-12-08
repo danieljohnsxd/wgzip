@@ -7,14 +7,8 @@
  *
  * Expects `dist/` to already be built.
  */
-import {
-	CompressFast,
-	compressFast,
-	compressFastStream,
-	compressStrong,
-	decompress,
-	decompressStream,
-} from "../dist/index.js";
+import { decompress, decompressStream } from "../dist/index.js";
+import { Compress, compress, compressStream } from "../dist/compress.js";
 
 function concat(parts: Array<Uint8Array>): Uint8Array {
 	let total = 0;
@@ -58,11 +52,11 @@ for (let i = 0; i < src.length; i++) {
 	src[i] = (Math.imul(i + 17, 1103515245) >>> 24) & 0xff;
 }
 
-eq(decompress(compressFast(src)), src, "compressFast");
-eq(decompress(compressStrong(src)), src, "compressStrong");
+eq(decompress(compress(src)), src, "compress");
+eq(decompress(compress(src)), src, "compress");
 
 const pushParts: Array<Uint8Array> = [];
-const enc = new CompressFast((chunk) => {
+const enc = new Compress((chunk) => {
 	if (chunk.length > 0) pushParts.push(chunk.slice());
 });
 enc.push(src.subarray(0, 3000));
@@ -78,7 +72,7 @@ const input = new ReadableStream<Uint8Array>({
 	},
 });
 const piped = await readAll(
-	input.pipeThrough(compressFastStream()).pipeThrough(decompressStream()),
+	input.pipeThrough(compressStream()).pipeThrough(decompressStream()),
 );
 eq(piped, src, "TransformStream pipe");
 

@@ -1,10 +1,10 @@
 /**
- * Shared GZIP encode entry used by Fast and Strong product tiers.
+ * GZIP encode internals behind `wgzip/compress`.
  */
 
-import { slc, wbytes } from "../bitio.js";
-import { crc32, type Crc32 } from "../crc32.js";
-import type { GzipStreamHandler } from "../decompress.js";
+import { slc, wbytes } from "../bitio.ts";
+import { crc32, type Crc32 } from "../crc32.ts";
+import type { GzipStreamHandler } from "../decompress.ts";
 import {
 	createDeflateState,
 	deflateBound,
@@ -14,8 +14,8 @@ import {
 	writeSyncFlush,
 	type DeflateConfig,
 	type DeflateState,
-} from "../deflate.js";
-import { encodeGzip, writeGzipHeader, type GzipXfl } from "../gzip.js";
+} from "../deflate.ts";
+import { encodeGzip, writeGzipHeader, type GzipXfl } from "../gzip.ts";
 
 export type { DeflateConfig };
 
@@ -34,7 +34,7 @@ export function compressWithConfig(
 }
 
 /**
- * Push encoder used by Fast/Strong. One GZIP member per instance.
+ * Push encoder behind `Compress`. One GZIP member per instance.
  * Emits a DEFLATE block each {@link STREAM_BLOCK} uncompressed bytes.
  * {@link EncodeStream.flush} is a push-API Z_SYNC_FLUSH; Web Streams have
  * no mid-stream flush signal, so TransformStream factories do not call it.

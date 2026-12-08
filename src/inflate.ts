@@ -4,8 +4,8 @@
  * Adapted from fflate (MIT, Arjun Barrett).
  */
 
-import { maxU8, shft, slc } from "./bitio.js";
-import { GzipErrorCode, gzipErr } from "./errors.js";
+import { maxU8, shft, slc } from "./bitio.ts";
+import { GzipErrorCode, gzipErr } from "./errors.ts";
 import {
 	clim,
 	fdeb,
@@ -22,7 +22,7 @@ import {
 	ROOT_BITS,
 	type SubState,
 	subState,
-} from "./tables.js";
+} from "./tables.ts";
 
 /** Trailing slack so a 32-bit load at the last stream byte stays in range. */
 export const INFLATE_PAD = 4;

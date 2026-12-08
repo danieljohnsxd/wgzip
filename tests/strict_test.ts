@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { gunzipSync as nodeGunzipSync } from "node:zlib";
 import { test } from "node:test";
 import {
-	compressFast,
 	Decompress,
 	decompress,
 	decompressStream,
 	GzipError,
 	GzipErrorCode,
 } from "../dist/index.js";
+import { compress } from "../dist/compress.js";
 
 function utf8(s: string): Uint8Array {
 	return new TextEncoder().encode(s);
@@ -62,7 +62,7 @@ async function streamThrows(buf: Uint8Array): Promise<unknown> {
 	});
 	try {
 		for await (const chunk of src.pipeThrough(decompressStream())) {
-			void chunk;
+			assert.ok(chunk);
 		}
 		return undefined;
 	} catch (err) {
@@ -79,7 +79,7 @@ function isInvalidHeader(err: unknown, message?: string): boolean {
 }
 
 test("reserved FLG bits are InvalidHeader on every path", async () => {
-	const gz = compressFast(utf8("flags"));
+	const gz = compress(utf8("flags"));
 	for (const bit of [0x20, 0x40, 0x80, 0xe0]) {
 		const bad = gz.slice();
 		bad[3] = (bad[3] ?? 0) | bit;
@@ -106,7 +106,7 @@ test("reserved FLG bits are InvalidHeader on every path", async () => {
 });
 
 test("trailing garbage / truncated member: wgzip throws iff node throws", async () => {
-	const gz = compressFast(utf8("hello"));
+	const gz = compress(utf8("hello"));
 	const probes: Array<{ name: string; buf: Uint8Array }> = [
 		{
 			name: "reserved E0",
@@ -150,7 +150,7 @@ test("trailing garbage / truncated member: wgzip throws iff node throws", async 
 });
 
 test("6 junk bytes after a member are trailing garbage", () => {
-	const gz = compressFast(utf8("hello"));
+	const gz = compress(utf8("hello"));
 	const junk = concat(gz, new Uint8Array([1, 2, 3, 4, 5, 6]));
 	assert.throws(
 		() => decompress(junk),
@@ -171,7 +171,7 @@ test("6 junk bytes after a member are trailing garbage", () => {
 });
 
 test("truncated second member is UnexpectedEOF", () => {
-	const gz = compressFast(utf8("hello"));
+	const gz = compress(utf8("hello"));
 	const trunc = concat(gz, gz.subarray(0, 10));
 	assert.throws(
 		() => decompress(trunc),

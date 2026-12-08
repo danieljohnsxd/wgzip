@@ -1,7 +1,7 @@
 /**
  * Decode bench: wgzip (verify / no-verify) vs node gunzip vs fflate gunzip.
  *
- * Frames built with compressStrong; every frame pre-checked under node + fflate.
+ * Frames built with compress; every frame pre-checked under node + fflate.
  *
  * ```
  *   pnpm bench:decode
@@ -11,10 +11,10 @@
  */
 import { gunzipSync as nodeGunzipSync } from "node:zlib";
 import { gunzipSync as fflateGunzip } from "fflate";
-import { compressStrong } from "../dist/compressStrong.js";
 import { decompress } from "../dist/decompress.js";
 import { selectCorpora } from "./helpers/corpora.ts";
 import { assertUniversalGunzip } from "./helpers/verify_gunzip.ts";
+import { compress } from "../dist/compress.js";
 
 const { cap: CAP, corpora } = selectCorpora();
 
@@ -63,7 +63,7 @@ function pickIters(n: number): number {
 }
 
 console.log(
-	`wgzip decode bench — Strong frames; throughput on min(file, ${CAP} B)`,
+	`wgzip decode bench — wgzip frames; throughput on min(file, ${CAP} B)`,
 );
 console.log(`decoders: ${DECODERS.map((d) => d.label).join(", ")}\n`);
 
@@ -79,9 +79,9 @@ for (const corpus of corpora) {
 
 	for (const { name, data } of corpus.payloads) {
 		const slice = data.length > CAP ? data.subarray(0, CAP) : data;
-		const gz = compressStrong(slice);
+		const gz = compress(slice);
 		// Interop gate before timing.
-		assertUniversalGunzip(`Strong/${name}`, gz, slice);
+		assertUniversalGunzip(name, gz, slice);
 
 		const iters = pickIters(slice.length);
 		for (const dec of DECODERS) {

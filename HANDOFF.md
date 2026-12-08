@@ -7,23 +7,20 @@ history live in [`docs/bench_ledger.md`](docs/bench_ledger.md).
 ## Product surface
 
 Every direction has a one-shot function, a push class (`push(chunk, final?)`),
-and a `TransformStream` factory. Encode factories live on the tier entries;
-`decompressStream` is barrel-only (lazy host API).
+and a `TransformStream` factory. The root is decode-only; the encoder is on
+`wgzip/compress`.
 
-| Export                                        | Role                                                                                               |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `compressFast`                                | One-shot Fast (nice 8, chain 4, hashBits 18, XFL=4)                                                |
-| `CompressFast` / `compressFastStream`         | Streaming Fast — push + `TransformStream`; 32 KiB input blocks                                     |
-| `compressStrong`                              | One-shot Strong (nice 258, chain 1024, hashBits 18, XFL=2)                                         |
-| `CompressStrong` / `compressStrongStream`     | Streaming Strong — push + `TransformStream`; same block size                                       |
-| `decompress`                                  | One-shot GZIP; multi-member joined; **CRC32 + ISIZE verified by default**; `{ maxSize }` cap       |
-| `Decompress` / `decompressStream`             | Streaming decode — push + `TransformStream`; same checksum default and `maxSize`                   |
-| `CompressFast#flush` / `CompressStrong#flush` | Sync flush: buffered input as a block + empty stored block (Z_SYNC_FLUSH marker); member continues |
+| Export                                           | Role                                                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `compress` (`wgzip/compress`)                    | One-shot encode: lazy matcher (nice 64, chain 128, lazy 16, good 8, hashBits 18), XFL=0           |
+| `Compress` / `compressStream` (`wgzip/compress`) | Streaming encode — push + `TransformStream`; 32 KiB input blocks; `Compress#flush` = Z_SYNC_FLUSH |
+| `decompress`                                     | One-shot GZIP; multi-member joined; **CRC32 + ISIZE verified by default**; `{ maxSize }` cap      |
+| `Decompress` / `decompressStream`                | Streaming decode — push + `TransformStream`; same checksum default and `maxSize`                  |
 
-No level parameter, no combined multi-level `compress`. ES2022 ESM only; pure
-typed arrays. `*WithConfig` / `*_CONFIG` are **not** exported from the
-product entries — bench/experiment scripts reach them through the `internal`
-build entry, which is deliberately absent from `package.json#exports`.
+One encoder, no level parameter and no tiers: the 2026-12-08 sweep (ledger)
+found the old Fast/Strong split bought 1.2–1.3× speed for 8–21% more bytes, while
+lazy matching at one setting beat both tiers' best ratio. ES2022 ESM only;
+pure typed arrays.
 
 ## Decode posture (decided 2026-08-27)
 
@@ -114,26 +111,23 @@ corpora; quote **wgzip** (verifying) as the product number.
 Same product rule as wzstd content checksums: default on; only an explicit
 `false` skips; never a second “fast” entry that forgets to name the skip.
 
-## Standing tier read (2026-08-13 snapshot)
+## Standing encode read (2026-12-08)
 
-Full tables in the ledger. Headline:
-
-|                  | Fast vs peers                                        | Strong vs peers                                         |
-| ---------------- | ---------------------------------------------------- | ------------------------------------------------------- |
-| **Ratio**        | ≈ **fflate L1** (hashBits 18 closed the old hole)    | ≈ **fflate L9** (often byte-identical sizes on Silesia) |
-| **Encode speed** | Pure-JS band, at or slightly ahead of fflate L1      | Pure-JS band, at or slightly ahead of fflate L6/L9      |
-| **vs node**      | Node much faster encode; slightly better ratio at L9 | Same                                                    |
-
-Tiers are real: Fast ~1.7× Strong encode MB/s for ~18% more bytes (synthetic
-weighted). Keep two exports. Fast and Strong now share hashBits 18; the split
-is still chain 4 / nice 8 vs chain 1024 / nice 258.
+See the ledger's sweep for the full grid. One lazy-matching encoder:
+smaller than zlib -6 on both corpora and than zlib -9 on Silesia, at the
+encode speed of the old Strong tier (about 1.1× faster on synthetic, 0.93× on
+Silesia). Rejected on the way, with numbers in the ledger: 4-byte hash chains
+(−5% ratio), multiplicative hash (no speed change), starting the lazy search
+at the pending length (0.84× speed), dropping fflate's rarest-pair chain skip
+(slower and worse), larger blocks (+0.08%, needs a wider bound), zlib's
+TOO_FAR rule (worse ratio here).
 
 ## Interop
 
 Every wgzip encode in `pnpm bench:encode` / `bench:decode` is checked under
 **node + fflate** gunzip (full byte compare). CI: `tests/cross_gunzip_test.ts`.
 Huffman/match changes must stay RFC 1951/1952 — other decoders are the oracle.
-`.github/workflows/ci.yml` runs build, `pnpm check` and `pnpm test` on Node 24.
+`.github/workflows/ci.yml` runs build, `pnpm check` and `pnpm test` on Node 24 and 26, a Node 22 smoke test of the built package, and zizmor.
 Deno/Bun are checked locally with `scripts/smoke_runtime.ts`. `release.yml`
 publishes with npm provenance (trusted publishing) on a `v*` tag.
 
@@ -143,7 +137,8 @@ publishes with npm provenance (trusted publishing) on a `v*` tag.
    branch; `fill` / `copyWithin` / dt tiers already rejected. The `maxSize`
    check lives on the grow path, not in the symbol loop — keep it there.
 2. Streaming compress is real blocks (32 KiB input), not buffer-until-flush.
-   Further hill-climb is match-across-seam and block-size, not the API.
+   The matcher's cost is now ~36% chain walking; the next lever is libdeflate-style
+   block splitting for ratio, not more search knobs.
 3. ~72 KB of tables (64 KB bit-reverse + 8 KB CRC slice-by-8) are built at
    import. Lazy init would trim edge cold-start; not measured yet.
 

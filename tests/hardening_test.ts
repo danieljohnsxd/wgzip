@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deflateRawSync, gunzipSync, gzipSync } from "node:zlib";
 import {
-	compressFast,
 	Decompress,
 	decompress,
 	decompressStream,
@@ -16,6 +15,7 @@ import {
 } from "../dist/index.js";
 import { spyAllocs } from "./helpers/alloc_spy.ts";
 import { gzipWrap } from "./helpers/craft.ts";
+import { compress } from "../dist/compress.js";
 
 const MiB = 1024 * 1024;
 
@@ -62,13 +62,14 @@ test("unterminated FNAME is refused after 64 KiB on every path", async () => {
 		},
 	});
 	await assert.rejects(async () => {
-		for await (const part of src.pipeThrough(decompressStream())) void part;
+		for await (const part of src.pipeThrough(decompressStream()))
+			assert.ok(part);
 	}, tooLarge);
 });
 
 test("a 60 KB FNAME fed one byte at a time stays linear", () => {
 	const plain = new TextEncoder().encode("named");
-	const gz = withHeader(fnameHeader(60_000), compressFast(plain));
+	const gz = withHeader(fnameHeader(60_000), compress(plain));
 	assert.deepEqual(new Uint8Array(gunzipSync(gz)), plain);
 	assert.deepEqual(decompress(gz), plain);
 	const parts: Array<Uint8Array> = [];
@@ -113,7 +114,8 @@ test("default maxSize is 32 MiB on every entry; Infinity opts out", async () => 
 		},
 	});
 	await assert.rejects(async () => {
-		for await (const part of src.pipeThrough(decompressStream())) void part;
+		for await (const part of src.pipeThrough(decompressStream()))
+			assert.ok(part);
 	}, tooLarge);
 	assert.equal(decompress(bomb, { maxSize: Infinity }).length, cap + 1);
 	// `out` bounds the write itself; no hidden 32 MiB cap on top of it.
@@ -122,7 +124,7 @@ test("default maxSize is 32 MiB on every entry; Infinity opts out", async () => 
 });
 
 test("bad option types throw TypeError at call time on every entry", () => {
-	const gz = compressFast(new Uint8Array(10));
+	const gz = compress(new Uint8Array(10));
 	const bad: Array<unknown> = [
 		{ maxSize: Number.NaN },
 		{ maxSize: -1 },
@@ -148,7 +150,7 @@ test("bad option types throw TypeError at call time on every entry", () => {
 	assert.throws(() => decompress(gz, { out: [0, 0] }), TypeError);
 	// Valid edge values.
 	assert.equal(
-		decompress(compressFast(new Uint8Array(0)), { maxSize: 0 }).length,
+		decompress(compress(new Uint8Array(0)), { maxSize: 0 }).length,
 		0,
 	);
 	assert.throws(
@@ -161,7 +163,7 @@ test("bad option types throw TypeError at call time on every entry", () => {
 });
 
 test("forged ISIZE never drives a large preallocation", () => {
-	const gz = compressFast(new TextEncoder().encode("x"));
+	const gz = compress(new TextEncoder().encode("x"));
 	const forged = gz.slice();
 	new DataView(forged.buffer).setUint32(forged.length - 4, 0x0fff_ffff, true);
 	const { max } = spyAllocs(() => {
