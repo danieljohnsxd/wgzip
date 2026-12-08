@@ -21,17 +21,21 @@ test("gzip magic, CM=8 and XFL=0 (default compression)", () => {
 	assert.equal(gz[8], 0, "XFL");
 });
 
-test("the root export is decode-only", () => {
+test("the root export is the whole codec", () => {
 	assert.deepEqual(
 		new Set(Object.keys(root)),
 		new Set([
+			"Compress",
 			"Decompress",
 			"GzipError",
 			"GzipErrorCode",
+			"compress",
+			"compressStream",
 			"decompress",
 			"decompressStream",
 		]),
 	);
+	assert.equal(root.compress, compress);
 });
 
 test("wgzip/compress exports exactly compress, Compress and compressStream", async () => {

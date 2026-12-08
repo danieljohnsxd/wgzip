@@ -40,8 +40,7 @@ Both directions stream with a 32 KiB window, so memory stays flat however much
 data passes through.
 
 ```ts
-import { decompressStream } from "wgzip";
-import { compressStream } from "wgzip/compress";
+import { compressStream, decompressStream } from "wgzip";
 
 // Decode a .gz download as it arrives.
 const res = await fetch("https://example.com/export.ndjson.gz");
@@ -66,22 +65,22 @@ return new Response(body.pipeThrough(compressStream()), {
 ## One-shot
 
 ```ts
-import { decompress } from "wgzip";
-import { compress } from "wgzip/compress";
+import { compress, decompress } from "wgzip";
 
 const gz = compress(bytes);
 const back = decompress(gz); // CRC32 + size verified, output capped at 32 MiB
 ```
 
-| Import                   | Exports                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------- |
-| `wgzip`                  | `decompress`, `Decompress`, `decompressStream`, `GzipError`, `GzipErrorCode` |
-| `wgzip/decompress`       | the same, minus `decompressStream`                                           |
-| `wgzip/decompressStream` | `decompressStream`                                                           |
-| `wgzip/compress`         | `compress`, `Compress`, `compressStream`                                     |
+| Import                   | Exports                                                  |
+| ------------------------ | -------------------------------------------------------- |
+| `wgzip`                  | everything below                                         |
+| `wgzip/compress`         | `compress`, `Compress`, `compressStream`                 |
+| `wgzip/decompress`       | `decompress`, `Decompress`, `GzipError`, `GzipErrorCode` |
+| `wgzip/decompressStream` | `decompressStream`                                       |
 
-The root is decode-only, so importing it never loads the encoder. Decode into
-your own buffer with `{ out }`. Every option and error code is documented in
+Import from the root for everything; the subpaths load one side only, for
+unbundled code that wants the smaller import. Decode into your own buffer with
+`{ out }`. Every option and error code is documented in
 the types and in [`docs/reference.md`](docs/reference.md).
 
 ## Benchmarks

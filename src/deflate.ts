@@ -241,11 +241,6 @@ export function createDeflateState(cfg: DeflateConfig): DeflateState {
 	};
 }
 
-export function resetDeflateState(st: DeflateState): void {
-	st.head.fill(0);
-	st.prev.fill(0);
-}
-
 /** Insert 3-byte hashes for `dat[from..to)`. Uses lookahead past `to` when present. */
 export function insertHashes(
 	dat: Uint8Array,

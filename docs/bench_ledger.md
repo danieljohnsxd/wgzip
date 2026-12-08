@@ -44,6 +44,39 @@ https://sun.aei.polsl.pl/~sdeor/index.php?page=silesia
 
 ---
 
+## Snapshot — 2026-12-08 (double-work audit)
+
+Looked for work done twice or bytes moved twice, as found in wzstd's bomb
+path. Measured with process CPU time, interleaved against the previous commit
+in separate processes; memory as live ArrayBuffer bytes with GC forced before
+each large allocation.
+
+**Kept — streaming encode compaction.** `EncodeStream` shifted its window and
+re-hashed 32K positions (after zeroing a 512 KB head table) after every 32 KiB
+block. It now shifts only when the 288 KiB buffer is full, by whole 32 KiB
+units: positions are hashed modulo 32 KiB, so the chains stay valid and nothing
+is re-hashed. Streaming encode, 4 MiB prefixes, 16 KiB pushes: xml 65.3 → 72.3
+MB/s (+11%), osdb 46.0 → 48.5 (+5%), dickens 21.1 → 21.3; same ratio.
+
+**Kept — no speculative output reservation in inflate.** Resizable decodes
+reserved 128 KiB ahead at every block start, on top of on-demand doubling in
+the symbol loop. Removing it is neutral on speed (one-shot, multi-member,
+streaming and 20k tiny decodes all within noise) and trims multi-member peak
+memory 12.4 → 12.2 MiB.
+
+**Rejected — one buffer for all members.** Decoding every member into one
+growing buffer (no per-member copy, no join, no wasted first attempt) was
+neutral on CPU, and worse on memory: doubling from the last member's ISIZE
+left slack plus a trim copy (+18 MiB vs +12.4 for 10 members of xml).
+Estimating the total from the first member's ratio overshot 2.6×, because
+members compress unevenly. The two-path design stays: zero copies for the
+common single member with an honest ISIZE, 2× peak for many members.
+
+**Not pursued — the padded input copy** in one-shot decode copies the
+compressed input once; under 1% of decode time.
+
+---
+
 ## Snapshot — 2026-12-08 (one encoder: the sweet-spot sweep)
 
 The Fast/Strong tiers were replaced by one encoder. Ratios are exact (Σraw/Σout,

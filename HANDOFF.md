@@ -7,8 +7,8 @@ history live in [`docs/bench_ledger.md`](docs/bench_ledger.md).
 ## Product surface
 
 Every direction has a one-shot function, a push class (`push(chunk, final?)`),
-and a `TransformStream` factory. The root is decode-only; the encoder is on
-`wgzip/compress`.
+and a `TransformStream` factory. The root exports the whole codec;
+`wgzip/compress` and `wgzip/decompress` load one side only.
 
 | Export                                           | Role                                                                                              |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
@@ -136,7 +136,9 @@ publishes with npm provenance (trusted publishing) on a `v*` tag.
 1. Inflate is past fflate on nv. Further symbol-loop work needs no extra
    branch; `fill` / `copyWithin` / dt tiers already rejected. The `maxSize`
    check lives on the grow path, not in the symbol loop — keep it there.
-2. Streaming compress is real blocks (32 KiB input), not buffer-until-flush.
+2. Streaming compress is real blocks (32 KiB input), not buffer-until-flush,
+   and compacts its window only when the buffer fills, in whole 32 KiB units
+   (no re-hash). Never restore per-block compaction.
    The matcher's cost is now ~36% chain walking; the next lever is libdeflate-style
    block splitting for ratio, not more search knobs.
 3. ~72 KB of tables (64 KB bit-reverse + 8 KB CRC slice-by-8) are built at

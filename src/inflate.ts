@@ -367,13 +367,6 @@ export function inflateRaw(
 				}
 			}
 
-			if (resize) {
-				// Speculative grow — clamp to `max` so this is not a false
-				// OutputTooLarge. Throw only when real output would exceed it.
-				let want = bt + 131072;
-				if (maxOut !== undefined && want > maxOut) want = maxOut;
-				cbuf(want);
-			}
 			// Local copies so the symbol loop can clear `lm` without losing the maps.
 			if (dm === undefined) gzipErr(GzipErrorCode.InvalidLengthLiteral);
 			const lengthMap = lm;

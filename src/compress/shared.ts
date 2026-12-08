@@ -10,7 +10,6 @@ import {
 	deflateBound,
 	deflateRange,
 	insertHashes,
-	resetDeflateState,
 	writeSyncFlush,
 	type DeflateConfig,
 	type DeflateState,
@@ -191,15 +190,20 @@ export class EncodeStream {
 		this.buf = next;
 	}
 
+	/**
+	 * Drop history older than the window, but only once the buffer is full:
+	 * the shift is O(buffer), so doing it per block repaid the whole window
+	 * every 32 KiB. The drop is a whole number of 32 KiB units, which leaves
+	 * every position's `i & 32767` unchanged, so the hash chains (a 32 KiB
+	 * ring) stay valid and nothing is re-hashed.
+	 */
 	private compact(): void {
-		if (this.hist <= WINDOW) return;
-		const drop = this.hist - WINDOW;
+		if (this.end < this.buf.length) return;
+		const drop = ((this.hist - WINDOW) >> 15) << 15;
+		if (drop <= 0) return;
 		this.buf.copyWithin(0, drop, this.end);
 		this.end -= drop;
 		this.hist -= drop;
-		// Positions in head/prev are physical; rebuild after the shift.
-		resetDeflateState(this.st);
-		insertHashes(this.buf.subarray(0, this.end), 0, this.hist, this.st);
 	}
 
 	private ensureOut(n: number): void {

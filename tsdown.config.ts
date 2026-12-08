@@ -1,8 +1,7 @@
 import { defineConfig } from "tsdown";
 
 // ESM-only ES2022 library for any runtime with typed arrays. The root entry is
-// decode-only; the encoder lives on `wgzip/compress` so importing the decoder
-// never evaluates the matcher.
+// the whole codec; `wgzip/compress` and `wgzip/decompress` load one side only.
 export default defineConfig({
 	entry: {
 		index: "src/index.ts",

@@ -1,11 +1,14 @@
 /**
  * wgzip — pure TypeScript GZIP codec (ES2022 ESM).
  *
- * The root export is **decode-only**: {@link decompress}, {@link Decompress},
- * {@link decompressStream}. The encoder lives on `wgzip/compress`
- * (`compress`, `Compress`, `compressStream`), so importing the decoder never
- * loads the matcher.
+ * The root export is the whole codec:
+ * {@link compress} / {@link Compress} / {@link compressStream} and
+ * {@link decompress} / {@link Decompress} / {@link decompressStream}.
+ * `wgzip/compress` and `wgzip/decompress` load one side only, for unbundled
+ * code that wants the smaller import.
  */
+
+export { Compress, compress, compressStream } from "./compress.ts";
 
 export {
 	Decompress,

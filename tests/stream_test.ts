@@ -554,3 +554,39 @@ describe("compress then decompress pipelines", () => {
 		assert.deepEqual(compress(src), compress(src));
 	});
 });
+
+describe("streaming encode window compaction", () => {
+	test("long streams keep matching across compactions (no re-hash)", () => {
+		// 1.5 MiB: well past the 288 KiB buffer, so the window compacts
+		// several times. Each 40 KiB record repeats the previous one at a
+		// distance just under 32 KiB with a few mutations, so live matches
+		// reach back across every compaction point.
+		const n = 1536 * 1024;
+		const src = new Uint8Array(n);
+		let seed = 0x2545f491;
+		const rnd = (): number => {
+			seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+			return seed >>> 24;
+		};
+		for (let i = 0; i < n; i++) {
+			src[i] = i >= 32_000 && rnd() > 8 ? (src[i - 32_000] ?? 0) : rnd();
+		}
+		for (const chunk of [1, 7_919, 65_536]) {
+			const head = chunk === 1 ? src.subarray(0, 400_000) : src;
+			const frame = collectPush(Compress, head, chunk);
+			assert.deepEqual(
+				new Uint8Array(nodeGunzip(frame)),
+				head,
+				`chunk ${chunk}`,
+			);
+			assert.deepEqual(decompress(frame, { maxSize: Infinity }), head);
+			// Matches across compactions still land: streaming stays within 2%
+			// of one-shot. Lost history would cost far more.
+			const oneShot = compress(head).length;
+			assert.ok(
+				frame.length <= oneShot * 1.02,
+				`chunk ${chunk}: ${frame.length} vs ${oneShot}`,
+			);
+		}
+	});
+});
