@@ -25,7 +25,7 @@ import {
 } from "wgzip";
 
 const gz = compressStrong(bytes); // or compressFast for latency
-const plain = decompress(untrusted); // CRC32 + ISIZE verified, output capped at 64 MiB
+const plain = decompress(untrusted); // CRC32 + ISIZE verified, output capped at 32 MiB
 const body = res.body!.pipeThrough(
 	decompressStream({ maxSize: 16 * 1024 * 1024 }),
 );
@@ -36,7 +36,7 @@ Tiers: **`compressFast`** (~zlib level 1) for latency, **`compressStrong`** (~zl
 ## Rules
 
 - There is no level parameter and no `compress(level)`. Pick a tier by name.
-- Keep the default `maxSize` (64 MiB) or set a smaller one for untrusted input. `maxSize: Infinity` only for data you produced. It must be `Infinity` or a non-negative safe integer.
+- Keep the default `maxSize` (32 MiB) or set a smaller one for untrusted input. `maxSize: Infinity` only for data you produced. It must be `Infinity` or a non-negative safe integer.
 - Never pass `checksum: false` for untrusted data; it skips the CRC32/ISIZE (and FHCRC) check. It never disables `maxSize` or header rules.
 - `out` (pre-sized buffer) takes a single member and never truncates; without `maxSize`, `out.length` is the only cap.
 - Push decoders: always finish with `push(new Uint8Array(0), true)` so truncated input throws instead of hanging.

@@ -59,7 +59,7 @@ payload). That leniency is not a spec.
 
 ## Safety defaults
 
-- `maxSize` defaults to 64 MiB (family-wide, same name and number in wzstd),
+- `maxSize` defaults to 32 MiB (family-wide, same name and number in wzstd),
   enforced inside the inflate loop before each grow, across all members.
   `Infinity` opts out. Validated: non-negative safe integer or `Infinity`.
 - ISIZE never drives allocation beyond `min(ISIZE, maxSize, 1032 x input)`.

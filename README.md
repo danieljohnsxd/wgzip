@@ -1,6 +1,6 @@
 # wgzip
 
-Pure-TypeScript **GZIP** codec for runtimes that still center on **ES2022 / Node 22**: Node, Deno, Bun, Cloudflare Workers, Convex, Supabase Edge, and anything else with typed arrays. One-shot, push, and `TransformStream` in both directions. Two compressor tiers — **Fast** and **Strong** — no level knob. Decode **verifies CRC32 + ISIZE by default** and **refuses decompression bombs**: output is capped at 64 MiB unless you set `maxSize`.
+Pure-TypeScript **GZIP** codec for runtimes that still center on **ES2022 / Node 22**: Node, Deno, Bun, Cloudflare Workers, Convex, Supabase Edge, and anything else with typed arrays. One-shot, push, and `TransformStream` in both directions. Two compressor tiers — **Fast** and **Strong** — no level knob. Decode **verifies CRC32 + ISIZE by default** and **refuses decompression bombs**: output is capped at 32 MiB unless you set `maxSize`.
 
 The `w` prefix is a house prefix (see [wzstd](https://github.com/danieljohnsxd/wzstd)). No WebAssembly — this is plain TypeScript.
 
@@ -13,7 +13,7 @@ npm install wgzip
 import { compressStrong, decompress } from "wgzip";
 
 const gz = compressStrong(bytes);
-const back = decompress(gz); // verified; output capped at 64 MiB by default
+const back = decompress(gz); // verified; output capped at 32 MiB by default
 ```
 
 ## When to use this
@@ -29,7 +29,7 @@ An agent skill with the same guidance ships in the package: [`skills/gzip/SKILL.
 ## Design choices
 
 - **Two named tiers, no levels.** Fast ≈ zlib L1, Strong ≈ zlib L9 (measured ratios below). Nothing in between earned a place.
-- **Safe by default.** Decode caps output at 64 MiB (`maxSize`; `Infinity` opts out), verifies CRC32 + ISIZE, and never lets header fields (ISIZE, FNAME, FCOMMENT) drive large allocations or unbounded work. Limits are fixed internally, not knobs.
+- **Safe by default.** Decode caps output at 32 MiB (`maxSize`; `Infinity` opts out), verifies CRC32 + ISIZE, and never lets header fields (ISIZE, FNAME, FCOMMENT) drive large allocations or unbounded work. Limits are fixed internally, not knobs.
 - **Strict, matching `node:zlib`.** Anything zlib rejects — bad header CRC, trailing garbage, stored blocks with bad NLEN, over-subscribed or incomplete Huffman codes — wgzip rejects too, on every entry point, so a proxy and an origin agree on what a valid stream is.
 - **Deterministic output.** MTIME 0, no OS-specific fields, fixed matcher: same input, same bytes, every runtime.
 
@@ -40,7 +40,7 @@ The platform streams are the right default when they fit. Reach for wgzip when o
 | Need                                               | Platform streams        | wgzip                                                      |
 | -------------------------------------------------- | ----------------------- | ---------------------------------------------------------- |
 | Synchronous one-shot `Uint8Array → Uint8Array`     | No — async, stream-only | `compressFast` / `compressStrong` / `decompress`           |
-| Refuse a decompression bomb before it expands      | No size cap             | `maxSize` (default 64 MiB) — throws `OutputTooLarge`       |
+| Refuse a decompression bomb before it expands      | No size cap             | `maxSize` (default 32 MiB) — throws `OutputTooLarge`       |
 | Choose ratio vs speed                              | No control              | Fast tier ≈ zlib L1, Strong tier ≈ zlib L9                 |
 | Deterministic bytes (same input → same output)     | Runtime-dependent       | Yes — mtime 0, no OS-specific header fields, fixed matcher |
 | Runtimes / sandboxes without `CompressionStream`   | Unavailable             | Only needs typed arrays                                    |
@@ -107,7 +107,7 @@ import { decompressStream } from "wgzip";
 ```ts
 const gz = compressFast(data); // XFL = 4 (fastest)
 const gz2 = compressStrong(data); // XFL = 2 (maximum)
-const plain = decompress(gz, { maxSize: 32 * 1024 * 1024 }); // tighter than the 64 MiB default
+const plain = decompress(gz, { maxSize: 8 * 1024 * 1024 }); // tighter than the 32 MiB default
 ```
 
 `decompress` accepts one or more concatenated members and returns them joined.
@@ -141,7 +141,7 @@ response.body!.pipeThrough(decompressStream({ maxSize: 256 * 1024 * 1024 }));
 
 ```ts
 type GzipDecodeOptions = {
-	/** Cap on TOTAL decompressed bytes (all members). Default 64 MiB; Infinity opts out. */
+	/** Cap on TOTAL decompressed bytes (all members). Default 32 MiB; Infinity opts out. */
 	maxSize?: number;
 	/** Verify CRC32 + ISIZE per member. Default true. Only an explicit false skips. */
 	checksum?: boolean;
@@ -150,7 +150,7 @@ type GzipDecodeOptions = {
 };
 ```
 
-- **`maxSize` defaults to 64 MiB** (`64 * 1024 * 1024`) on every decode entry. A 65 KB member can legally expand to 64 MiB (DEFLATE's ratio ceiling is ~1032:1) and a decoder cannot know before inflating, so the cap is on unless you pass `maxSize: Infinity` (only for data you produced). With `{ out }` and no `maxSize`, `out.length` is the cap. `maxSize` must be `Infinity` or a non-negative safe integer; anything else (`NaN`, `-1`, `1.5`, `"10"`) throws `TypeError` at call time.
+- **`maxSize` defaults to 32 MiB** (`32 * 1024 * 1024`) on every decode entry. A 65 KB member can legally expand to 64 MiB (DEFLATE's ratio ceiling is ~1032:1) and a decoder cannot know before inflating, so the cap is on unless you pass `maxSize: Infinity` (only for data you produced). With `{ out }` and no `maxSize`, `out.length` is the cap. `maxSize` must be `Infinity` or a non-negative safe integer; anything else (`NaN`, `-1`, `1.5`, `"10"`) throws `TypeError` at call time.
 - `{ out }`: the member must fit exactly or with room to spare; undersized `out` throws `SizeMismatch` (never truncates). Same buffer identity is returned when sizes match exactly, otherwise a subarray view.
 - `{ checksum: false }` skips the trailer check and the optional header CRC (FHCRC). It never disables `maxSize`, other header validation, or the trailing-garbage rule.
 

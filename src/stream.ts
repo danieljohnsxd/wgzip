@@ -12,7 +12,7 @@ import { Decompress, type GzipDecodeOptions } from "./decompress.js";
  *
  * Strict (matches node:zlib): reserved FLG bits and trailing garbage are
  * rejected; concatenated members are joined; CRC32 and ISIZE are verified
- * unless `checksum: false`. Output is capped at `maxSize` (default 64 MiB;
+ * unless `checksum: false`. Output is capped at `maxSize` (default 32 MiB;
  * `Infinity` opts out). Bad options throw `TypeError` here, at call time.
  *
  * ```ts

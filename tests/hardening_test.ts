@@ -99,8 +99,8 @@ test("a 64 KiB stored block fed one byte at a time stays linear", () => {
 	assert.ok(total < 16 * MiB, `allocated ${total} bytes in total`);
 });
 
-test("default maxSize is 64 MiB on every entry; Infinity opts out", async () => {
-	const cap = 64 * MiB;
+test("default maxSize is 32 MiB on every entry; Infinity opts out", async () => {
+	const cap = 32 * MiB;
 	const bomb = new Uint8Array(gzipSync(new Uint8Array(cap + 1)));
 	assert.ok(bomb.length < 100_000);
 	const tooLarge = isCode(GzipErrorCode.OutputTooLarge);
@@ -116,7 +116,7 @@ test("default maxSize is 64 MiB on every entry; Infinity opts out", async () => 
 		for await (const part of src.pipeThrough(decompressStream())) void part;
 	}, tooLarge);
 	assert.equal(decompress(bomb, { maxSize: Infinity }).length, cap + 1);
-	// `out` bounds the write itself; no hidden 64 MiB cap on top of it.
+	// `out` bounds the write itself; no hidden 32 MiB cap on top of it.
 	const exact = new Uint8Array(gzipSync(new Uint8Array(1000)));
 	assert.equal(decompress(exact, { out: new Uint8Array(1000) }).length, 1000);
 });

@@ -3,7 +3,7 @@
  *
  * Strict, matching `node:zlib`: reserved FLG bits and trailing garbage are
  * rejected; CRC32 + ISIZE are verified unless `checksum: false`. Output is
- * capped at {@link GzipDecodeOptions.maxSize} (default 64 MiB).
+ * capped at {@link GzipDecodeOptions.maxSize} (default 32 MiB).
  */
 
 import { slc } from "./bitio.js";
@@ -26,8 +26,12 @@ import {
 /** DEFLATE match window — streaming keeps this much history. */
 const WINDOW = 32768;
 
-/** Default {@link GzipDecodeOptions.maxSize}: 64 MiB. */
-const DEFAULT_MAX_SIZE = 64 * 1024 * 1024;
+/**
+ * Default {@link GzipDecodeOptions.maxSize}: 32 MiB, the same as wzstd. Sized
+ * so a bomb stopped at the cap still leaves room to throw inside a 64 MiB
+ * Convex isolate or a 128 MB Cloudflare Worker.
+ */
+const DEFAULT_MAX_SIZE = 32 * 1024 * 1024;
 
 /**
  * DEFLATE's expansion ceiling: a 258-byte match costs at least 2 bits
@@ -69,7 +73,7 @@ export type GzipDecodeOptions = {
 	 * 64 KiB compressed chunk can expand to tens of MiB, so a between-chunk
 	 * check is not enough).
 	 *
-	 * Defaults to 64 MiB (`64 * 1024 * 1024`); with `out`, defaults to no cap
+	 * Defaults to 32 MiB (`32 * 1024 * 1024`); with `out`, defaults to no cap
 	 * beyond `out.length`. Pass `Infinity` to opt out. Must be `Infinity` or
 	 * a non-negative safe integer, else `TypeError`.
 	 */
@@ -201,7 +205,7 @@ function inflateMember(
  *
  * Strict (matches node:zlib): reserved FLG bits and trailing garbage are
  * rejected; CRC32 and ISIZE are verified unless `checksum: false`. Output is
- * capped at `maxSize` (default 64 MiB; `Infinity` opts out).
+ * capped at `maxSize` (default 32 MiB; `Infinity` opts out).
  *
  * @param data GZIP bytes (one or more members)
  * @param opts Optional output buffer, checksum flag, and `maxSize`
@@ -327,7 +331,7 @@ function decodeMembers(
  *
  * Strict (matches node:zlib): reserved FLG bits and trailing garbage are
  * rejected; concatenated members are joined; CRC32 and ISIZE are verified
- * unless `checksum: false`. Output is capped at `maxSize` (default 64 MiB;
+ * unless `checksum: false`. Output is capped at `maxSize` (default 32 MiB;
  * `Infinity` opts out).
  */
 export class Decompress {

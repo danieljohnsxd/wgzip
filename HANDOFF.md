@@ -36,7 +36,7 @@ Strict, **matching `node:zlib`**, identical on one-shot / `{ out }` / push /
 - Concatenated members joined; truncated member → `UnexpectedEOF`.
 - `maxSize` caps **total** decompressed bytes across members and is enforced
   inside `inflateRaw` (a 64 KiB chunk can expand to 64 MiB); exceeding it →
-  `OutputTooLarge` (17) before the expansion is allocated. **Default 64 MiB**
+  `OutputTooLarge` (17) before the expansion is allocated. **Default 32 MiB**
   (family convention, same as wzstd); `Infinity` opts out; with `{ out }` and
   no `maxSize`, `out.length` is the cap. Validated at call time (non-negative
   safe integer or `Infinity`, else `TypeError`; also `checksum` must be a
